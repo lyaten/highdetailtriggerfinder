@@ -39,13 +39,13 @@ namespace {
         return result.ec == std::errc{} && result.ptr == last;
     }
 
-    Properties parseObjectString(GameObject* object) {
+    Properties parseObjectString(GameObject* object, GJBaseGameLayer* layer) {
         Properties properties;
         if (!object) return properties;
 
         // getSaveString() returns the same comma-separated key/value format
         // used by level object serialization (key,value,key,value,...).
-        std::string serialized = object->getSaveString();
+        std::string serialized = object->getSaveString(layer);
         std::string_view data(serialized);
         size_t cursor = 0;
 
@@ -138,7 +138,7 @@ class $modify(HDTriggerFinderEditorUI, EditorUI) {
 
         for (auto object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (object) {
-                objects.push_back({ object, parseObjectString(object) });
+                objects.push_back({ object, parseObjectString(object, editor) });
             }
         }
 
