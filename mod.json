@@ -1,0 +1,20 @@
+{
+  "geode": "6.1.0",
+  "gd": {
+    "android": "2.2091"
+  },
+  "id": "chatgpt.hd-trigger-finder",
+  "name": "HD Trigger Finder",
+  "version": "0.1.3",
+  "developer": "ChatGPT",
+  "description": "Selects supported group-target triggers whose target groups contain only High Detail objects.",
+  "settings": {
+    "scan-keybind": {
+      "type": "keybind",
+      "name": "Find HD-only target triggers",
+      "description": "Run the scan while a level is open in the editor.",
+      "default": "Ctrl+Shift+H",
+      "category": "editor"
+    }
+  }
+}
