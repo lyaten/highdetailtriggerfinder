@@ -1,0 +1,15 @@
+{
+    "geode": "6.1.0",
+    "gd": {
+        "android": "2.2091"
+    },
+    "id": "amogn.hdtriggerfinder",
+    "name": "HD Trigger Finder",
+    "version": "1.0.0",
+    "developer": "amogn",
+    "description": "Finds supported triggers whose directly targeted group contains only High Detail objects, then selects those triggers in the editor.",
+    "repository": "",
+    "tags": ["editor", "utility"],
+    "early-load": false,
+    "settings": {}
+}
