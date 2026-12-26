@@ -304,12 +304,12 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
         };
 
         auto hdButton = makeButton(
-            "Find HD\nTriggers",
+            "HD Triggers",
             menu_selector(TriggerFinderPauseLayer::onFindHD)
         );
 
         auto emptyButton = makeButton(
-            "Empty\nGroups",
+            "Empty Triggers",
             menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
