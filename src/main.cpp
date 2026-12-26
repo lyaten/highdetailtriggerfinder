@@ -1,8 +1,8 @@
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
-#include <Geode/modify/GameObject.hpp>
 
 #include <string>
 #include <vector>
@@ -19,36 +19,68 @@ namespace {
     // =========================================================
 
     bool s_hideOtherLayers = false;
+    int s_lastAppliedLayer = -999;
+    bool s_visibilityNeedsUpdate = true;
 
-    // These are set only while LevelEditorLayer is drawing debug
-    // overlays, allowing us to filter hitbox geometry without
-    // interfering with normal object selection or gameplay.
-    LevelEditorLayer* s_debugDrawEditor = nullptr;
-    bool s_filteringDebugDraw = false;
-
-    const cocos2d::CCRect s_emptyDebugRect(
-        0.f, 0.f, 0.f, 0.f
-    );
+    // Original visibility of objects hidden by this feature.
+    std::unordered_map<GameObject*, bool> s_originalVisibility;
 
     bool isOnCurrentLayer(GameObject* object, int currentLayer) {
         if (!object)
             return false;
 
-        // All layers selected.
         if (currentLayer == -1)
             return true;
 
         if (object->m_editorLayer == currentLayer)
             return true;
 
-        if (
-            object->m_editorLayer2 != 0 &&
-            object->m_editorLayer2 == currentLayer
-        ) {
+        if (object->m_editorLayer2 != 0 &&
+            object->m_editorLayer2 == currentLayer) {
             return true;
         }
 
         return false;
+    }
+
+    void restoreHiddenObjects() {
+        for (const auto& entry : s_originalVisibility) {
+            if (entry.first)
+                entry.first->setVisible(entry.second);
+        }
+
+        s_originalVisibility.clear();
+    }
+
+    void applyLayerVisibility(LevelEditorLayer* editor) {
+        if (!editor || !editor->m_objects)
+            return;
+
+        int currentLayer = editor->m_currentLayer;
+
+        // Nothing changed: don't iterate through the entire level again.
+        if (!s_visibilityNeedsUpdate &&
+            s_lastAppliedLayer == currentLayer) {
+            return;
+        }
+
+        // Restore the previous layer's objects first.
+        restoreHiddenObjects();
+
+        s_lastAppliedLayer = currentLayer;
+        s_visibilityNeedsUpdate = false;
+
+        if (!s_hideOtherLayers || currentLayer == -1)
+            return;
+
+        // Hide objects outside the selected layer.
+        for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
+            if (!object || isOnCurrentLayer(object, currentLayer))
+                continue;
+
+            s_originalVisibility[object] = object->isVisible();
+            object->setVisible(false);
+        }
     }
 
     // =========================================================
@@ -112,7 +144,6 @@ namespace {
         const std::string& saveString
     ) {
         std::unordered_map<int, std::string> properties;
-
         std::stringstream stream(saveString);
         std::string key;
         std::string value;
@@ -149,7 +180,6 @@ namespace {
 
     std::vector<int> parseGroupIDs(const std::string& value) {
         std::vector<int> result;
-
         std::stringstream stream(value);
         std::string part;
 
@@ -189,8 +219,7 @@ namespace {
         int groupID,
         const std::unordered_map<int, GroupInfo>& groups
     ) {
-        return groupID == 0 ||
-               groups.find(groupID) == groups.end();
+        return groupID == 0 || groups.find(groupID) == groups.end();
     }
 
     void runScan(LevelEditorLayer* editor, ScanMode mode) {
@@ -216,14 +245,11 @@ namespace {
             info.targetGroup = getIntProperty(properties, 51);
             info.centerGroup = getIntProperty(properties, 71);
             info.highDetail = getIntProperty(properties, 103) != 0;
-            info.pulseTargetsGroup =
-                getIntProperty(properties, 52) == 1;
-
+            info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
             info.groups = getGroupIDs(properties);
 
             for (int groupID : info.groups) {
                 auto& group = groups[groupID];
-
                 group.objectCount++;
 
                 if (!info.highDetail)
@@ -242,13 +268,8 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Pulse: only inspect Target Type = Group.
-            if (
-                info.objectID == 1006 &&
-                !info.pulseTargetsGroup
-            ) {
+            if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
-            }
 
             checkedTriggers++;
 
@@ -258,38 +279,21 @@ namespace {
                 if (info.highDetail || info.targetGroup <= 0)
                     continue;
 
-                matches = groupIsHighDetail(
-                    info.targetGroup,
-                    groups
-                );
+                matches = groupIsHighDetail(info.targetGroup, groups);
 
-                // Rotate trigger: also check its center group.
-                if (
-                    matches &&
+                if (matches &&
                     info.objectID == 1346 &&
-                    info.centerGroup > 0
-                ) {
-                    matches = groupIsHighDetail(
-                        info.centerGroup,
-                        groups
-                    );
+                    info.centerGroup > 0) {
+                    matches = groupIsHighDetail(info.centerGroup, groups);
                 }
             }
             else {
-                matches = groupIsEmpty(
-                    info.targetGroup,
-                    groups
-                );
+                matches = groupIsEmpty(info.targetGroup, groups);
 
-                if (
-                    matches &&
+                if (matches &&
                     info.objectID == 1346 &&
-                    info.centerGroup > 0
-                ) {
-                    matches = groupIsEmpty(
-                        info.centerGroup,
-                        groups
-                    );
+                    info.centerGroup > 0) {
+                    matches = groupIsEmpty(info.centerGroup, groups);
                 }
             }
 
@@ -301,12 +305,8 @@ namespace {
 
         editor->m_editorUI->deselectAll();
 
-        if (selectedTriggers > 0) {
-            editor->m_editorUI->selectObjects(
-                selection,
-                true
-            );
-        }
+        if (selectedTriggers > 0)
+            editor->m_editorUI->selectObjects(selection, true);
 
         editor->m_editorUI->updateButtons();
         editor->m_editorUI->updateSpecialUIElements();
@@ -329,69 +329,15 @@ namespace {
 }
 
 // =============================================================
-// GameObject hitbox geometry filter
-// =============================================================
-
-class $modify(LayerVisibilityGameObject, GameObject) {
-    cocos2d::CCRect const* getObjectRect_2() {
-        if (
-            s_filteringDebugDraw &&
-            s_hideOtherLayers &&
-            s_debugDrawEditor &&
-            s_debugDrawEditor->m_objects &&
-            s_debugDrawEditor->m_objects->containsObject(this) &&
-            !isOnCurrentLayer(
-                this,
-                s_debugDrawEditor->m_currentLayer
-            )
-        ) {
-            return &s_emptyDebugRect;
-        }
-
-        return GameObject::getObjectRect_2();
-    }
-};
-
-// =============================================================
-// LevelEditorLayer visibility and debug drawing
+// Visibility hook
 // =============================================================
 
 class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
     void updateVisibility(float dt) {
         LevelEditorLayer::updateVisibility(dt);
 
-        if (!s_hideOtherLayers || !m_objects)
-            return;
-
-        int currentLayer = m_currentLayer;
-
-        for (auto* object : CCArrayExt<GameObject*>(m_objects)) {
-            if (!object)
-                continue;
-
-            if (!isOnCurrentLayer(object, currentLayer))
-                object->setOpacity(0);
-        }
-    }
-
-    void updateDebugDraw() {
-        if (!s_hideOtherLayers || !m_objects) {
-            LevelEditorLayer::updateDebugDraw();
-            return;
-        }
-
-        // Preserve previous state in case this function is nested.
-        auto previousEditor = s_debugDrawEditor;
-        bool previousFiltering = s_filteringDebugDraw;
-
-        s_debugDrawEditor = this;
-        s_filteringDebugDraw = true;
-
-        LevelEditorLayer::updateDebugDraw();
-
-        // Restore the previous state after the debug draw pass.
-        s_filteringDebugDraw = previousFiltering;
-        s_debugDrawEditor = previousEditor;
+        // Only reapply our visibility changes when necessary.
+        applyLayerVisibility(this);
     }
 };
 
@@ -405,6 +351,9 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
             return false;
 
         s_hideOtherLayers = false;
+        s_lastAppliedLayer = -999;
+        s_visibilityNeedsUpdate = true;
+        s_originalVisibility.clear();
 
         auto layerLabel = m_currentLayerLabel;
 
@@ -428,9 +377,7 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
             offSprite,
             onSprite,
             this,
-            menu_selector(
-                LayerVisibilityEditorUI::onToggleHideLayers
-            )
+            menu_selector(LayerVisibilityEditorUI::onToggleHideLayers)
         );
 
         if (!toggle)
@@ -446,14 +393,11 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
         menu->setID("hide-other-layers-menu");
         menu->setPosition({0.f, 0.f});
 
-        // Convert the label's actual position into EditorUI coordinates.
-        CCPoint labelWorld =
-            layerLabel->getParent()->convertToWorldSpace(
-                layerLabel->getPosition()
-            );
+        CCPoint labelWorld = layerLabel->getParent()->convertToWorldSpace(
+            layerLabel->getPosition()
+        );
 
-        CCPoint labelLocal =
-            this->convertToNodeSpace(labelWorld);
+        CCPoint labelLocal = this->convertToNodeSpace(labelWorld);
 
         float labelHalfWidth =
             layerLabel->getContentSize().width *
@@ -465,19 +409,14 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
 
         float spacing = 6.f;
 
-        // Place the checkbox just LEFT of the layer number.
         toggle->setPosition({
-            labelLocal.x -
-                labelHalfWidth -
-                toggleHalfWidth -
-                spacing,
+            labelLocal.x - labelHalfWidth - toggleHalfWidth - spacing,
             labelLocal.y
         });
 
         menu->addChild(toggle);
         this->addChild(menu, 1000);
 
-        // Register with vanilla Hide Editor UI handling.
         if (m_uiItems)
             m_uiItems->addObject(menu);
 
@@ -485,20 +424,16 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
     }
 
     void onToggleHideLayers(CCObject* sender) {
-        auto toggle =
-            typeinfo_cast<CCMenuItemToggler*>(sender);
+        auto toggle = typeinfo_cast<CCMenuItemToggler*>(sender);
 
         if (!toggle)
             return;
 
-        // Checked = hide other layers.
-        // Unchecked = normal transparency.
         s_hideOtherLayers = !toggle->isToggled();
+        s_visibilityNeedsUpdate = true;
 
-        if (m_editorLayer) {
-            m_editorLayer->updateVisibility(0.f);
-            m_editorLayer->updateDebugDraw();
-        }
+        if (m_editorLayer)
+            applyLayerVisibility(m_editorLayer);
 
         log::info(
             "Hide Other Layers: {}",
@@ -516,8 +451,7 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
         if (!EditorPauseLayer::init(editor))
             return false;
 
-        auto winSize =
-            CCDirector::sharedDirector()->getWinSize();
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
 
         auto menu = CCMenu::create();
 
@@ -528,10 +462,7 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         menu->setID("trigger-finder-menu");
 
-        auto makeButton = [this](
-            const char* label,
-            SEL_MenuHandler callback
-        ) {
+        auto makeButton = [this](const char* label, SEL_MenuHandler callback) {
             auto sprite = ButtonSprite::create(
                 label,
                 "bigFont.fnt",
@@ -548,16 +479,12 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto hdButton = makeButton(
             "HD Triggers",
-            menu_selector(
-                TriggerFinderPauseLayer::onFindHD
-            )
+            menu_selector(TriggerFinderPauseLayer::onFindHD)
         );
 
         auto emptyButton = makeButton(
             "Empty Triggers",
-            menu_selector(
-                TriggerFinderPauseLayer::onFindEmptyGroups
-            )
+            menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
         hdButton->setPosition({0.f, 19.f});
