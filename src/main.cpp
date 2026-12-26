@@ -13,9 +13,9 @@
 using namespace geode::prelude;
 
 namespace {
-    // ---------------------------------------------------------
-    // Layer visibility
-    // ---------------------------------------------------------
+    // =========================================================
+    // Hide Other Layers
+    // =========================================================
 
     bool s_hideOtherLayers = false;
 
@@ -23,15 +23,15 @@ namespace {
         if (!object)
             return false;
 
-        // "All" layer.
+        // "All" layers.
         if (currentLayer == -1)
             return true;
 
-        // Primary editor layer.
+        // Primary layer.
         if (object->m_editorLayer == currentLayer)
             return true;
 
-        // Secondary editor layer.
+        // Secondary layer.
         if (object->m_editorLayer2 != 0 &&
             object->m_editorLayer2 == currentLayer) {
             return true;
@@ -40,9 +40,9 @@ namespace {
         return false;
     }
 
-    // ---------------------------------------------------------
+    // =========================================================
     // Trigger Finder
-    // ---------------------------------------------------------
+    // =========================================================
 
     enum class ScanMode {
         HighDetail,
@@ -299,39 +299,38 @@ namespace {
     }
 }
 
-// -------------------------------------------------------------
-// LevelEditorLayer visibility hook
-// -------------------------------------------------------------
+// =============================================================
+// Visibility hook
+// =============================================================
 
 class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
     void updateVisibility(float dt) {
-        // Always run the original game visibility logic first.
+        // Let Geometry Dash calculate all normal visibility,
+        // including alpha triggers and editor preview behavior.
         LevelEditorLayer::updateVisibility(dt);
 
-        if (!s_hideOtherLayers)
+        if (!s_hideOtherLayers || !m_objects)
             return;
 
         int currentLayer = m_currentLayer;
 
-        if (!m_objects)
-            return;
-
-        // Force objects on other layers completely invisible.
-        // This is independent of Preview Mode and object opacity.
+        // Apply our filter AFTER the original visibility update.
+        // Do not use setVisible(false), because the original
+        // game function does not restore that flag.
         for (auto* object : CCArrayExt<GameObject*>(m_objects)) {
             if (!object)
                 continue;
 
-            object->setVisible(
-                isOnCurrentLayer(object, currentLayer)
-            );
+            if (!isOnCurrentLayer(object, currentLayer)) {
+                object->setOpacity(0);
+            }
         }
     }
 };
 
-// -------------------------------------------------------------
+// =============================================================
 // EditorUI checkbox
-// -------------------------------------------------------------
+// =============================================================
 
 class $modify(LayerVisibilityEditorUI, EditorUI) {
     bool init(LevelEditorLayer* editor) {
@@ -340,8 +339,13 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
 
         s_hideOtherLayers = false;
 
-        if (!m_currentLayerLabel)
+        // The actual layer navigation button.
+        auto prevButton = m_layerPrevBtn;
+
+        if (!prevButton) {
+            log::warn("Hide Other Layers: previous-layer button not found.");
             return true;
+        }
 
         auto offSprite = CCSprite::createWithSpriteFrameName(
             "GJ_checkOff_001.png"
@@ -364,35 +368,34 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
         if (!toggle)
             return true;
 
-        // Keep the checkbox compact.
-        toggle->setScale(0.65f);
+        toggle->setScale(0.55f);
 
         auto menu = CCMenu::create();
 
         if (!menu)
             return true;
 
-        menu->setPosition({0.f, 0.f});
         menu->setID("hide-other-layers-menu");
+        menu->setPosition({0.f, 0.f});
 
-        // Position relative to the existing current-layer label.
-        auto label = m_currentLayerLabel;
-
+        // Convert the previous arrow's position into EditorUI
+        // coordinates so the checkbox stays beside the arrows.
         CCPoint worldPosition =
-            label->getParent()->convertToWorldSpace(
-                label->getPosition()
+            prevButton->getParent()->convertToWorldSpace(
+                prevButton->getPosition()
             );
 
         CCPoint localPosition =
             this->convertToNodeSpace(worldPosition);
 
-        // Place the checkbox just to the left of the layer label.
-        float labelHalfWidth =
-            label->getContentSize().width *
-            label->getScaleX() * 0.5f;
+        float buttonHalfWidth =
+            prevButton->getContentSize().width *
+            prevButton->getScaleX() * 0.5f;
+
+        float spacing = 7.f;
 
         toggle->setPosition({
-            localPosition.x - labelHalfWidth - 11.f,
+            localPosition.x - buttonHalfWidth - spacing,
             localPosition.y
         });
 
@@ -410,7 +413,7 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
 
         s_hideOtherLayers = toggle->isToggled();
 
-        // Immediately refresh visibility when checkbox changes.
+        // Immediately apply the change.
         if (m_editorLayer) {
             m_editorLayer->updateVisibility(0.f);
         }
@@ -422,9 +425,9 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
     }
 };
 
-// -------------------------------------------------------------
+// =============================================================
 // Existing Trigger Finder pause menu
-// -------------------------------------------------------------
+// =============================================================
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
