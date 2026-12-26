@@ -25,12 +25,13 @@ namespace {
         GameObject* object = nullptr;
         int objectID = 0;
         int targetGroup = 0;
-        int centerGroup = 0;
+        int secondaryGroup = 0;
         bool highDetail = false;
         bool pulseTargetsGroup = false;
         std::vector<int> groups;
     };
 
+    // All supported trigger object IDs.
     const std::vector<int> SUPPORTED_TRIGGERS = {
         901,  // Move
         1007, // Alpha
@@ -38,7 +39,12 @@ namespace {
         1346, // Rotate
         1585, // Animate
         1595, // Touch
-        1006  // Pulse
+        1006, // Pulse
+        1616, // Stop
+        1814, // Follow Player Y
+        3618, // Reset
+        1812, // On Death
+        1347  // Follow
     };
 
     bool isSupportedTrigger(int id) {
@@ -145,6 +151,17 @@ namespace {
         return groupID == 0 || groups.find(groupID) == groups.end();
     }
 
+    bool groupMatches(
+        int groupID,
+        ScanMode mode,
+        const std::unordered_map<int, GroupInfo>& groups
+    ) {
+        if (mode == ScanMode::HighDetail)
+            return groupID > 0 && groupIsHighDetail(groupID, groups);
+
+        return groupIsEmpty(groupID, groups);
+    }
+
     void runScan(LevelEditorLayer* editor, ScanMode mode) {
         if (!editor || !editor->m_editorUI || !editor->m_objects) {
             log::warn("Trigger Finder: editor is not ready.");
@@ -167,7 +184,12 @@ namespace {
 
             info.objectID = getIntProperty(properties, 1);
             info.targetGroup = getIntProperty(properties, 51);
-            info.centerGroup = getIntProperty(properties, 71);
+
+            // Key 71 is trigger-specific:
+            // Rotate = Center Group ID
+            // Follow = Follow Group ID
+            info.secondaryGroup = getIntProperty(properties, 71);
+
             info.highDetail = getIntProperty(properties, 103) != 0;
             info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
             info.groups = getGroupIDs(properties);
@@ -198,44 +220,36 @@ namespace {
 
             checkedTriggers++;
 
-            bool matches = false;
+            // Already-HD triggers are not useful HD results.
+            if (mode == ScanMode::HighDetail && info.highDetail)
+                continue;
 
-            if (mode == ScanMode::HighDetail) {
-                // Ignore triggers that are already HD.
-                if (info.highDetail || info.targetGroup <= 0)
-                    continue;
+            bool matches = groupMatches(
+                info.targetGroup,
+                mode,
+                groups
+            );
 
-                matches = groupIsHighDetail(
-                    info.targetGroup,
+            if (!matches)
+                continue;
+
+            // Rotate: check its Center Group ID when nonzero.
+            if (info.objectID == 1346 && info.secondaryGroup > 0) {
+                matches = groupMatches(
+                    info.secondaryGroup,
+                    mode,
                     groups
                 );
-
-                // Rotate's center group must also be HD if assigned.
-                if (matches &&
-                    info.objectID == 1346 &&
-                    info.centerGroup > 0) {
-                    matches = groupIsHighDetail(
-                        info.centerGroup,
-                        groups
-                    );
-                }
             }
-            else {
-                // Group 0 is also considered empty.
-                matches = groupIsEmpty(
-                    info.targetGroup,
+
+            // Follow: check its Follow Group ID as well.
+            // Follow Player Y does NOT use this property.
+            if (matches && info.objectID == 1347) {
+                matches = groupMatches(
+                    info.secondaryGroup,
+                    mode,
                     groups
                 );
-
-                // A nonzero Rotate center group must also be empty.
-                if (matches &&
-                    info.objectID == 1346 &&
-                    info.centerGroup > 0) {
-                    matches = groupIsEmpty(
-                        info.centerGroup,
-                        groups
-                    );
-                }
             }
 
             if (matches) {
@@ -257,14 +271,14 @@ namespace {
 
         if (mode == ScanMode::HighDetail) {
             log::info(
-                "HD Trigger Finder: checked {}, selected {}.",
+                "HD Trigger Finder: checked {} triggers, selected {}.",
                 checkedTriggers,
                 selectedTriggers
             );
         }
         else {
             log::info(
-                "Empty Group Finder: checked {}, selected {}.",
+                "Empty Group Finder: checked {} triggers, selected {}.",
                 checkedTriggers,
                 selectedTriggers
             );
