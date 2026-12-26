@@ -14,12 +14,10 @@ Scans are run when the corresponding pause-menu button is pressed.
 - Move (901)
 - Alpha (1007)
 - Toggle (1049)
-- Rotate (1346)
+- Rotate (1346), Center Group ID gets checked too
 - Animate (1585)
 - Touch (1595)
 - Pulse (1006), only when Pulse Target Type is `Group` (value `1`). Channel-targeted Pulse triggers are ignored.
-
-Rotate triggers also check their nonzero Center Group ID.
 
 ## Object properties
 
