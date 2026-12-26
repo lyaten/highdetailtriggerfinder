@@ -4,8 +4,8 @@ A Geometry Dash editor utility for **Geometry Dash 2.2091**, **Geode 6.1.0**, an
 
 The mod adds two manual actions to the editor pause menu:
 
-- **HD Triggers** selects supported triggers whose direct target group contains objects and every object in that group is marked High Detail.
-- **Empty Triggers** selects supported triggers whose target group has no objects assigned. Target group `0` is treated as empty.
+- **HD Triggers** selects supported triggers where every object in their direct target group is marked High Detail, so that you can mark the triggers as High Detail too, or delete them entirely if making a ULDM copy or something.
+- **Empty Triggers** selects supported triggers whose target group has no objects assigned, so they can be deleted. Target group `0` is also treated as empty.
 
 Scans are run when the corresponding pause-menu button is pressed.
 
