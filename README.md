@@ -31,6 +31,7 @@ The mod reads serialized object properties using `GameObject::getSaveString()`:
 - Object ID: key `1`
 - Target Group ID: key `51`
 - Pulse Target Type: key `52`
+- Follow Group ID: key `71`
 - Group membership: key `57`
 - High Detail: key `103`
 
