@@ -1,6 +1,5 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
-#include <Geode/modify/EditorUI.hpp>
 
 #include <string>
 #include <vector>
@@ -9,38 +8,6 @@
 #include <cstdlib>
 
 using namespace geode::prelude;
-
-// ------------------------------------------------------------
-// Editor preview key forwarding
-// ------------------------------------------------------------
-
-class $modify(TriggerFinderEditorUI, EditorUI) {
-    static inline bool s_allowPassThrough = false;
-
-    static void onModify(auto& self) {
-        // Match the key interception priority used by CustomKeybinds.
-        (void)self.setHookPriority("EditorUI::keyDown", Priority::Replace);
-    }
-
-    void sendPreviewKey(enumKeyCodes key) {
-        s_allowPassThrough = true;
-        this->keyDown(key, 0.0);
-    }
-
-    void keyDown(enumKeyCodes key, double timestamp) {
-        if (key == KEY_Escape) {
-            EditorUI::keyDown(key, timestamp);
-        }
-        else if (s_allowPassThrough) {
-            s_allowPassThrough = false;
-            EditorUI::keyDown(key, timestamp);
-        }
-    }
-};
-
-// ------------------------------------------------------------
-// Trigger finder
-// ------------------------------------------------------------
 
 namespace {
     enum class ScanMode {
@@ -186,7 +153,7 @@ namespace {
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
-        // Serialize and parse every object only once.
+        // Parse every object once and build group membership data.
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object)
                 continue;
@@ -224,7 +191,7 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Ignore Pulse triggers targeting channels.
+            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
@@ -233,28 +200,40 @@ namespace {
             bool matches = false;
 
             if (mode == ScanMode::HighDetail) {
-                // Already-HD triggers are not useful results.
+                // Ignore triggers that are already HD.
                 if (info.highDetail || info.targetGroup <= 0)
                     continue;
 
-                matches = groupIsHighDetail(info.targetGroup, groups);
+                matches = groupIsHighDetail(
+                    info.targetGroup,
+                    groups
+                );
 
-                // Rotate center group must also be HD if assigned.
+                // Rotate's center group must also be HD if assigned.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsHighDetail(info.centerGroup, groups);
+                    matches = groupIsHighDetail(
+                        info.centerGroup,
+                        groups
+                    );
                 }
             }
             else {
                 // Group 0 is also considered empty.
-                matches = groupIsEmpty(info.targetGroup, groups);
+                matches = groupIsEmpty(
+                    info.targetGroup,
+                    groups
+                );
 
                 // A nonzero Rotate center group must also be empty.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsEmpty(info.centerGroup, groups);
+                    matches = groupIsEmpty(
+                        info.centerGroup,
+                        groups
+                    );
                 }
             }
 
@@ -264,35 +243,33 @@ namespace {
             }
         }
 
-        // Replace current selection.
+        // Replace the current editor selection.
         editor->m_editorUI->deselectAll();
 
         if (selectedTriggers > 0) {
             editor->m_editorUI->selectObjects(selection, true);
         }
 
-        // Refresh editor selection and object information.
+        // Refresh editor controls and Show Object Info.
         editor->m_editorUI->updateButtons();
         editor->m_editorUI->updateSpecialUIElements();
 
         if (mode == ScanMode::HighDetail) {
             log::info(
                 "HD Trigger Finder: checked {}, selected {}.",
-                checkedTriggers, selectedTriggers
+                checkedTriggers,
+                selectedTriggers
             );
         }
         else {
             log::info(
                 "Empty Group Finder: checked {}, selected {}.",
-                checkedTriggers, selectedTriggers
+                checkedTriggers,
+                selectedTriggers
             );
         }
     }
 }
-
-// ------------------------------------------------------------
-// Pause menu buttons
-// ------------------------------------------------------------
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
@@ -303,9 +280,9 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
-        // Left side, with enough room for the two-line labels.
+        // Left side of the pause menu.
         menu->setPosition({
-            125.f,
+            110.f,
             winSize.height * 0.5f
         });
 
@@ -316,7 +293,7 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
                 label,
                 "bigFont.fnt",
                 "GJ_button_04.png",
-                0.5f
+                0.25f
             );
 
             return CCMenuItemSpriteExtra::create(
@@ -336,25 +313,11 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
             menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
-        auto lockButton = makeButton(
-            "Lock\nPreview",
-            menu_selector(TriggerFinderPauseLayer::onLockPreview)
-        );
-
-        auto unlockButton = makeButton(
-            "Unlock\nPreview",
-            menu_selector(TriggerFinderPauseLayer::onUnlockPreview)
-        );
-
-        hdButton->setPosition({0.f, 78.f});
-        emptyButton->setPosition({0.f, 26.f});
-        lockButton->setPosition({0.f, -26.f});
-        unlockButton->setPosition({0.f, -78.f});
+        hdButton->setPosition({0.f, 19.f});
+        emptyButton->setPosition({0.f, -19.f});
 
         menu->addChild(hdButton);
         menu->addChild(emptyButton);
-        menu->addChild(lockButton);
-        menu->addChild(unlockButton);
 
         this->addChild(menu, 100);
 
@@ -367,23 +330,5 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
     void onFindEmptyGroups(CCObject*) {
         runScan(m_editorLayer, ScanMode::EmptyGroups);
-    }
-
-    void onLockPreview(CCObject*) {
-        if (!m_editorLayer || !m_editorLayer->m_editorUI)
-            return;
-
-        static_cast<TriggerFinderEditorUI*>(
-            m_editorLayer->m_editorUI
-        )->sendPreviewKey(KEY_F1);
-    }
-
-    void onUnlockPreview(CCObject*) {
-        if (!m_editorLayer || !m_editorLayer->m_editorUI)
-            return;
-
-        static_cast<TriggerFinderEditorUI*>(
-            m_editorLayer->m_editorUI
-        )->sendPreviewKey(KEY_F2);
     }
 };
