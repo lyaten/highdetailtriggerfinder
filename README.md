@@ -1,4 +1,4 @@
-# HD Trigger Finder
+# High Detail and Empty Trigger Finder
 
 A Geometry Dash editor utility for **Geometry Dash 2.2091**, **Geode 6.1.0**, and **Android ARM64**.
 
@@ -7,7 +7,7 @@ The mod adds two manual actions to the editor pause menu:
 - **HD Triggers** selects supported triggers whose direct target group contains objects and every object in that group is marked High Detail.
 - **Empty Triggers** selects supported triggers whose target group has no objects assigned. Target group `0` is treated as empty.
 
-Scans are only run when the corresponding pause-menu button is pressed; opening a level does not automatically scan.
+Scans are run when the corresponding pause-menu button is pressed.
 
 ## Supported triggers
 
@@ -31,8 +31,6 @@ The mod reads serialized object properties using `GameObject::getSaveString()`:
 - Group membership: key `57`
 - Rotate Center Group ID: key `71`
 - High Detail: key `103`
-
-Shake triggers are not scanned.
 
 ## Build
 
