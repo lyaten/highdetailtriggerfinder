@@ -1,12 +1,14 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
+#include <Geode/utils/base64.hpp>
 
 #include <string>
 #include <vector>
 #include <unordered_map>
 #include <sstream>
 #include <cstdlib>
+#include <cmath>
 
 using namespace geode::prelude;
 
@@ -161,6 +163,76 @@ namespace {
         return groupIsEmpty(groupID, groups);
     }
 
+    // Checks whether a Start Position already has a custom name.
+    bool hasStartPosName(StartPosObject* startPos) {
+        if (!startPos || !startPos->m_startSettings)
+            return false;
+
+        const auto& raw = startPos->m_startSettings->m_startPosName;
+
+        if (raw.empty())
+            return false;
+
+        auto decoded = utils::base64::decodeString(raw);
+        std::string name = decoded.unwrapOr(raw);
+
+        return !name.empty();
+    }
+
+    // Calculates a Start Position's percentage using GD's
+    // horizontal or time-based percentage system.
+    float getStartPosPercent(
+        LevelEditorLayer* editor,
+        StartPosObject* startPos
+    ) {
+        if (!editor || !editor->m_level || !startPos)
+            return 0.f;
+
+        float percent = 0.f;
+
+        // Time-based percentage calculation.
+        if (editor->m_level->m_timestamp > 0) {
+            auto settings = startPos->m_startSettings;
+
+            if (!settings)
+                return 0.f;
+
+            float progress = editor->timeForPos(
+                startPos->getPosition(),
+                settings->m_targetOrder,
+                settings->m_targetChannel,
+                false,
+                0
+            );
+
+            float totalProgress =
+                2.f * static_cast<float>(editor->m_level->m_timestamp);
+
+            if (totalProgress > 0.f) {
+                percent = (progress / totalProgress) * 100.f;
+            }
+        }
+        // Traditional horizontal percentage calculation.
+        else {
+            float levelLength =
+                static_cast<float>(editor->m_level->m_levelLength);
+
+            if (levelLength > 0.f) {
+                percent =
+                    (startPos->getPositionX() / levelLength) * 100.f;
+            }
+        }
+
+        // Keep the result within the normal percentage range.
+        if (percent < 0.f)
+            percent = 0.f;
+
+        if (percent > 100.f)
+            percent = 100.f;
+
+        return percent;
+    }
+
     void runScan(LevelEditorLayer* editor, ScanMode mode) {
         if (!editor || !editor->m_editorUI || !editor->m_objects) {
             log::warn("Trigger Finder: editor is not ready.");
@@ -229,11 +301,10 @@ namespace {
                 // FOLLOW TRIGGER
                 //
                 // Empty Groups:
-                // Select if either group is empty.
+                // Either group being empty is sufficient.
                 //
                 // High Detail:
-                // Select if either group exists and all its
-                // objects are marked High Detail.
+                // Either group being entirely HD is sufficient.
 
                 if (mode == ScanMode::EmptyGroups) {
                     matches =
@@ -288,6 +359,86 @@ namespace {
             );
         }
     }
+
+    void setStartPositions(LevelEditorLayer* editor) {
+        if (!editor || !editor->m_editorUI || !editor->m_objects ||
+            !editor->m_level || !editor->m_levelSettings) {
+            log::warn("Set Startpos: editor is not ready.");
+            return;
+        }
+
+        bool isPlatformer = editor->m_levelSettings->m_platformerMode;
+
+        CCArray* selection = CCArray::create();
+
+        int checked = 0;
+        int changed = 0;
+        int named = 0;
+
+        for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
+            if (!object || object->m_objectID != 31)
+                continue;
+
+            auto startPos = static_cast<StartPosObject*>(object);
+
+            if (!startPos->m_startSettings)
+                continue;
+
+            checked++;
+
+            auto settings = startPos->m_startSettings;
+            bool wasChanged = false;
+
+            // Enable Inactive.
+            if (!settings->m_disableStartPos) {
+                settings->m_disableStartPos = true;
+                wasChanged = true;
+            }
+
+            // Enable Online.
+            if (!settings->m_online) {
+                settings->m_online = true;
+                wasChanged = true;
+            }
+
+            // Do not assign percentage names in Platformer levels.
+            if (!isPlatformer && !hasStartPosName(startPos)) {
+                int percent = static_cast<int>(
+                    std::floor(getStartPosPercent(editor, startPos))
+                );
+
+                std::string name = fmt::format("{}%", percent);
+
+                settings->m_startPosName =
+                    utils::base64::encode(name);
+
+                wasChanged = true;
+                named++;
+            }
+
+            // Only select Start Positions that actually changed.
+            if (wasChanged) {
+                selection->addObject(startPos);
+                changed++;
+            }
+        }
+
+        // Replace the current selection only if something changed.
+        if (changed > 0) {
+            editor->m_editorUI->deselectAll();
+            editor->m_editorUI->selectObjects(selection, true);
+
+            editor->m_editorUI->updateButtons();
+            editor->m_editorUI->updateSpecialUIElements();
+        }
+
+        log::info(
+            "Set Startpos: checked {}, changed {}, named {}.",
+            checked,
+            changed,
+            named
+        );
+    }
 }
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
@@ -299,6 +450,7 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
+        // Left side of the pause menu.
         menu->setPosition({
             110.f,
             winSize.height * 0.5f
@@ -331,11 +483,18 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
             menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
+        auto startPosButton = makeButton(
+            "Set Startpos",
+            menu_selector(TriggerFinderPauseLayer::onSetStartpos)
+        );
+
         hdButton->setPosition({0.f, 19.f});
         emptyButton->setPosition({0.f, -19.f});
+        startPosButton->setPosition({0.f, -57.f});
 
         menu->addChild(hdButton);
         menu->addChild(emptyButton);
+        menu->addChild(startPosButton);
 
         this->addChild(menu, 100);
 
@@ -348,5 +507,9 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
     void onFindEmptyGroups(CCObject*) {
         runScan(m_editorLayer, ScanMode::EmptyGroups);
+    }
+
+    void onSetStartpos(CCObject*) {
+        setStartPositions(m_editorLayer);
     }
 };
