@@ -1,7 +1,6 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
-#include <Geode/modify/EditorUI.hpp>
 
 #include <string>
 #include <vector>
@@ -10,26 +9,6 @@
 #include <cstdlib>
 
 using namespace geode::prelude;
-
-// Editor key forwarding, following the Geode Custom Keybinds approach.
-class $modify(TriggerFinderEditorUI, EditorUI) {
-    static inline bool s_allowPassThrough = false;
-
-    void triggerFinderSendKey(enumKeyCodes key) {
-        s_allowPassThrough = true;
-        this->keyDown(key, 0.0);
-    }
-
-    void keyDown(enumKeyCodes key, double timestamp) {
-        if (key == KEY_Escape) {
-            EditorUI::keyDown(key, timestamp);
-        }
-        else if (s_allowPassThrough) {
-            s_allowPassThrough = false;
-            EditorUI::keyDown(key, timestamp);
-        }
-    }
-};
 
 namespace {
     enum class ScanMode {
@@ -226,7 +205,7 @@ namespace {
 
                 matches = groupIsHighDetail(info.targetGroup, groups);
 
-                // Rotate's center group must also be HD.
+                // Rotate center group must also be HD.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
@@ -234,10 +213,10 @@ namespace {
                 }
             }
             else {
-                // Group 0 is considered empty.
+                // Group 0 is also considered empty.
                 matches = groupIsEmpty(info.targetGroup, groups);
 
-                // A nonzero Rotate center group must also be empty.
+                // Nonzero Rotate center group must also be empty.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
@@ -273,25 +252,6 @@ namespace {
             );
         }
     }
-
-    CCMenuItemSpriteExtra* createFinderButton(
-        CCNode* target,
-        SEL_MenuHandler callback,
-        const char* label
-    ) {
-        auto sprite = ButtonSprite::create(
-            label,
-            "bigFont.fnt",
-            "GJ_button_04.png",
-            0.65f
-        );
-
-        return CCMenuItemSpriteExtra::create(
-            sprite,
-            target,
-            callback
-        );
-    }
 }
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
@@ -303,41 +263,53 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
+        // Left side, moved inward to prevent clipping.
         menu->setPosition({
-            100.f,
+            170.f,
             winSize.height * 0.5f
         });
 
         menu->setID("trigger-finder-menu");
 
-        auto hdButton = createFinderButton(
-            this,
-            menu_selector(TriggerFinderPauseLayer::onFindHD),
-            "Find HD\nTriggers"
+        auto makeButton = [this](const char* label, SEL_MenuHandler callback) {
+            auto sprite = ButtonSprite::create(
+                label,
+                "bigFont.fnt",
+                "GJ_button_04.png",
+                0.175f
+            );
+
+            return CCMenuItemSpriteExtra::create(
+                sprite,
+                this,
+                callback
+            );
+        };
+
+        auto hdButton = makeButton(
+            "Find HD\nTriggers",
+            menu_selector(TriggerFinderPauseLayer::onFindHD)
         );
 
-        auto emptyButton = createFinderButton(
-            this,
-            menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups),
-            "Empty\nGroups"
+        auto emptyButton = makeButton(
+            "Empty\nGroups",
+            menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
-        auto lockButton = createFinderButton(
-            this,
-            menu_selector(TriggerFinderPauseLayer::onLockPreview),
-            "Lock\nPreview"
+        auto lockButton = makeButton(
+            "Lock\nPreview",
+            menu_selector(TriggerFinderPauseLayer::onLockPreview)
         );
 
-        auto unlockButton = createFinderButton(
-            this,
-            menu_selector(TriggerFinderPauseLayer::onUnlockPreview),
-            "Unlock\nPreview"
+        auto unlockButton = makeButton(
+            "Unlock\nPreview",
+            menu_selector(TriggerFinderPauseLayer::onUnlockPreview)
         );
 
-        hdButton->setPosition({0.f, 126.f});
-        emptyButton->setPosition({0.f, 42.f});
-        lockButton->setPosition({0.f, -42.f});
-        unlockButton->setPosition({0.f, -126.f});
+        hdButton->setPosition({0.f, 39.f});
+        emptyButton->setPosition({0.f, 13.f});
+        lockButton->setPosition({0.f, -13.f});
+        unlockButton->setPosition({0.f, -39.f});
 
         menu->addChild(hdButton);
         menu->addChild(emptyButton);
@@ -358,20 +330,14 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     }
 
     void onLockPreview(CCObject*) {
-        if (!m_editorLayer || !m_editorLayer->m_editorUI)
-            return;
-
-        static_cast<TriggerFinderEditorUI*>(
-            m_editorLayer->m_editorUI
-        )->triggerFinderSendKey(KEY_F1);
+        if (m_editorLayer && m_editorLayer->m_editorUI) {
+            m_editorLayer->m_editorUI->keyDown(KEY_F1, 0.0);
+        }
     }
 
     void onUnlockPreview(CCObject*) {
-        if (!m_editorLayer || !m_editorLayer->m_editorUI)
-            return;
-
-        static_cast<TriggerFinderEditorUI*>(
-            m_editorLayer->m_editorUI
-        )->triggerFinderSendKey(KEY_F2);
+        if (m_editorLayer && m_editorLayer->m_editorUI) {
+            m_editorLayer->m_editorUI->keyDown(KEY_F2, 0.0);
+        }
     }
 };
