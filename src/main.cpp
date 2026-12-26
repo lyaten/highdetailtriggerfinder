@@ -27,11 +27,9 @@ namespace {
         if (currentLayer == -1)
             return true;
 
-        // Primary layer.
         if (object->m_editorLayer == currentLayer)
             return true;
 
-        // Secondary layer.
         if (object->m_editorLayer2 != 0 &&
             object->m_editorLayer2 == currentLayer) {
             return true;
@@ -275,9 +273,8 @@ namespace {
 
         editor->m_editorUI->deselectAll();
 
-        if (selectedTriggers > 0) {
+        if (selectedTriggers > 0)
             editor->m_editorUI->selectObjects(selection, true);
-        }
 
         editor->m_editorUI->updateButtons();
         editor->m_editorUI->updateSpecialUIElements();
@@ -305,8 +302,7 @@ namespace {
 
 class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
     void updateVisibility(float dt) {
-        // Let Geometry Dash calculate all normal visibility,
-        // including alpha triggers and editor preview behavior.
+        // Preserve the game's normal alpha and preview calculations.
         LevelEditorLayer::updateVisibility(dt);
 
         if (!s_hideOtherLayers || !m_objects)
@@ -314,16 +310,13 @@ class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
 
         int currentLayer = m_currentLayer;
 
-        // Apply our filter AFTER the original visibility update.
-        // Do not use setVisible(false), because the original
-        // game function does not restore that flag.
+        // Hide other layers only after normal visibility is calculated.
         for (auto* object : CCArrayExt<GameObject*>(m_objects)) {
             if (!object)
                 continue;
 
-            if (!isOnCurrentLayer(object, currentLayer)) {
+            if (!isOnCurrentLayer(object, currentLayer))
                 object->setOpacity(0);
-            }
         }
     }
 };
@@ -339,11 +332,12 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
 
         s_hideOtherLayers = false;
 
-        // The actual layer navigation button.
-        auto prevButton = m_layerPrevBtn;
+        // Use the pink next-layer arrow as the positioning reference.
+        // This keeps the checkbox away from the blue go-to-layer arrow.
+        auto nextButton = m_layerNextBtn;
 
-        if (!prevButton) {
-            log::warn("Hide Other Layers: previous-layer button not found.");
+        if (!nextButton) {
+            log::warn("Hide Other Layers: next-layer button not found.");
             return true;
         }
 
@@ -378,29 +372,38 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
         menu->setID("hide-other-layers-menu");
         menu->setPosition({0.f, 0.f});
 
-        // Convert the previous arrow's position into EditorUI
-        // coordinates so the checkbox stays beside the arrows.
+        // Convert the next arrow position into EditorUI coordinates.
         CCPoint worldPosition =
-            prevButton->getParent()->convertToWorldSpace(
-                prevButton->getPosition()
+            nextButton->getParent()->convertToWorldSpace(
+                nextButton->getPosition()
             );
 
         CCPoint localPosition =
             this->convertToNodeSpace(worldPosition);
 
         float buttonHalfWidth =
-            prevButton->getContentSize().width *
-            prevButton->getScaleX() * 0.5f;
+            nextButton->getContentSize().width *
+            nextButton->getScaleX() * 0.5f;
 
         float spacing = 7.f;
 
+        // Place checkbox to the RIGHT of the pink next-layer arrow.
         toggle->setPosition({
-            localPosition.x - buttonHalfWidth - spacing,
+            localPosition.x + buttonHalfWidth + spacing,
             localPosition.y
         });
 
         menu->addChild(toggle);
         this->addChild(menu, 1000);
+
+        // Register the menu with the game's own UI visibility system.
+        // EditorUI::showUI iterates m_uiItems and hides/shows each item.
+        if (m_uiItems) {
+            m_uiItems->addObject(menu);
+        }
+        else {
+            log::warn("Hide Other Layers: m_uiItems is unavailable.");
+        }
 
         return true;
     }
@@ -411,12 +414,14 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
         if (!toggle)
             return;
 
-        s_hideOtherLayers = toggle->isToggled();
+        // Invert the toggler state:
+        // checked   = hide other layers
+        // unchecked = use normal game transparency
+        s_hideOtherLayers = !toggle->isToggled();
 
-        // Immediately apply the change.
-        if (m_editorLayer) {
+        // Immediately recalculate visibility.
+        if (m_editorLayer)
             m_editorLayer->updateVisibility(0.f);
-        }
 
         log::info(
             "Hide Other Layers: {}",
