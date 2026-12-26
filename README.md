@@ -1,6 +1,6 @@
 # High Detail and Empty Trigger Finder
 
-A Geometry Dash editor utility for **Geometry Dash 2.2091**, **Geode 6.1.0**, and **Android ARM64**.
+A Geometry Dash editor utility for **Geometry Dash 2.2091**, **Geode 6.1.0**, and **Android ARM64**, to help with optimizing levels.
 
 The mod adds two manual actions to the editor pause menu:
 
