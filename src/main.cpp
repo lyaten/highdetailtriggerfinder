@@ -1,4 +1,3 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/utils/base64.hpp>
@@ -9,6 +8,7 @@
 #include <sstream>
 #include <cstdlib>
 #include <cmath>
+#include <algorithm>
 
 using namespace geode::prelude;
 
@@ -53,6 +53,7 @@ namespace {
             if (trigger == id)
                 return true;
         }
+
         return false;
     }
 
@@ -214,12 +215,16 @@ namespace {
         }
         // Traditional horizontal percentage calculation.
         else {
-            float levelLength =
-                static_cast<float>(editor->m_level->m_levelLength);
+            auto director = CCDirector::sharedDirector();
 
-            if (levelLength > 0.f) {
+            float levelEndX = std::max(
+                director->getScreenRight() + 300.f,
+                editor->getLastObjectX() + 340.f
+            );
+
+            if (levelEndX > 0.f) {
                 percent =
-                    (startPos->getPositionX() / levelLength) * 100.f;
+                    (startPos->getPositionX() / levelEndX) * 100.f;
             }
         }
 
