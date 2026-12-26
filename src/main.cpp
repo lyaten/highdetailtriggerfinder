@@ -31,7 +31,6 @@ namespace {
         std::vector<int> groups;
     };
 
-    // All supported trigger object IDs.
     const std::vector<int> SUPPORTED_TRIGGERS = {
         901,  // Move
         1007, // Alpha
@@ -185,7 +184,7 @@ namespace {
             info.objectID = getIntProperty(properties, 1);
             info.targetGroup = getIntProperty(properties, 51);
 
-            // Key 71 is trigger-specific:
+            // Key 71:
             // Rotate = Center Group ID
             // Follow = Follow Group ID
             info.secondaryGroup = getIntProperty(properties, 71);
@@ -230,26 +229,14 @@ namespace {
                 groups
             );
 
-            if (!matches)
-                continue;
-
-            // Rotate: check its Center Group ID when nonzero.
-            if (info.objectID == 1346 && info.secondaryGroup > 0) {
-                matches = groupMatches(
-                    info.secondaryGroup,
-                    mode,
-                    groups
-                );
-            }
-
-            // Follow: check its Follow Group ID as well.
-            // Follow Player Y does NOT use this property.
-            if (matches && info.objectID == 1347) {
-                matches = groupMatches(
-                    info.secondaryGroup,
-                    mode,
-                    groups
-                );
+            // Follow:
+            // In Empty Groups mode, either an empty Target Group ID
+            // OR an empty Follow Group ID is sufficient.
+            if (mode == ScanMode::EmptyGroups &&
+                info.objectID == 1347) {
+                matches =
+                    groupIsEmpty(info.targetGroup, groups) ||
+                    groupIsEmpty(info.secondaryGroup, groups);
             }
 
             if (matches) {
@@ -295,7 +282,6 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
-        // Left side of the pause menu.
         menu->setPosition({
             110.f,
             winSize.height * 0.5f
