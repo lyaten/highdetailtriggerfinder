@@ -1,92 +1,16 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
-#include <Geode/modify/EditorUI.hpp>
-#include <Geode/modify/LevelEditorLayer.hpp>
 
 #include <string>
 #include <vector>
 #include <unordered_map>
 #include <sstream>
 #include <cstdlib>
-#include <utility>
 
 using namespace geode::prelude;
 
 namespace {
-    // =========================================================
-    // Hide Other Layers
-    // =========================================================
-
-    bool s_hideOtherLayers = false;
-    int s_lastAppliedLayer = -999;
-    bool s_visibilityNeedsUpdate = true;
-
-    // Original visibility of objects hidden by this feature.
-    std::unordered_map<GameObject*, bool> s_originalVisibility;
-
-    bool isOnCurrentLayer(GameObject* object, int currentLayer) {
-        if (!object)
-            return false;
-
-        if (currentLayer == -1)
-            return true;
-
-        if (object->m_editorLayer == currentLayer)
-            return true;
-
-        if (object->m_editorLayer2 != 0 &&
-            object->m_editorLayer2 == currentLayer) {
-            return true;
-        }
-
-        return false;
-    }
-
-    void restoreHiddenObjects() {
-        for (const auto& entry : s_originalVisibility) {
-            if (entry.first)
-                entry.first->setVisible(entry.second);
-        }
-
-        s_originalVisibility.clear();
-    }
-
-    void applyLayerVisibility(LevelEditorLayer* editor) {
-        if (!editor || !editor->m_objects)
-            return;
-
-        int currentLayer = editor->m_currentLayer;
-
-        // Nothing changed: don't iterate through the entire level again.
-        if (!s_visibilityNeedsUpdate &&
-            s_lastAppliedLayer == currentLayer) {
-            return;
-        }
-
-        // Restore the previous layer's objects first.
-        restoreHiddenObjects();
-
-        s_lastAppliedLayer = currentLayer;
-        s_visibilityNeedsUpdate = false;
-
-        if (!s_hideOtherLayers || currentLayer == -1)
-            return;
-
-        // Hide objects outside the selected layer.
-        for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
-            if (!object || isOnCurrentLayer(object, currentLayer))
-                continue;
-
-            s_originalVisibility[object] = object->isVisible();
-            object->setVisible(false);
-        }
-    }
-
-    // =========================================================
-    // Trigger Finder
-    // =========================================================
-
     enum class ScanMode {
         HighDetail,
         EmptyGroups
@@ -108,13 +32,13 @@ namespace {
     };
 
     const std::vector<int> SUPPORTED_TRIGGERS = {
-        901,
-        1007,
-        1049,
-        1346,
-        1585,
-        1595,
-        1006
+        901,  // Move
+        1007, // Alpha
+        1049, // Toggle
+        1346, // Rotate
+        1585, // Animate
+        1595, // Touch
+        1006  // Pulse
     };
 
     bool isSupportedTrigger(int id) {
@@ -122,7 +46,6 @@ namespace {
             if (trigger == id)
                 return true;
         }
-
         return false;
     }
 
@@ -231,6 +154,7 @@ namespace {
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
+        // Parse every object once and build group membership data.
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object)
                 continue;
@@ -268,6 +192,7 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
+            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
@@ -276,24 +201,40 @@ namespace {
             bool matches = false;
 
             if (mode == ScanMode::HighDetail) {
+                // Ignore triggers that are already HD.
                 if (info.highDetail || info.targetGroup <= 0)
                     continue;
 
-                matches = groupIsHighDetail(info.targetGroup, groups);
+                matches = groupIsHighDetail(
+                    info.targetGroup,
+                    groups
+                );
 
+                // Rotate's center group must also be HD if assigned.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsHighDetail(info.centerGroup, groups);
+                    matches = groupIsHighDetail(
+                        info.centerGroup,
+                        groups
+                    );
                 }
             }
             else {
-                matches = groupIsEmpty(info.targetGroup, groups);
+                // Group 0 is also considered empty.
+                matches = groupIsEmpty(
+                    info.targetGroup,
+                    groups
+                );
 
+                // A nonzero Rotate center group must also be empty.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsEmpty(info.centerGroup, groups);
+                    matches = groupIsEmpty(
+                        info.centerGroup,
+                        groups
+                    );
                 }
             }
 
@@ -303,11 +244,14 @@ namespace {
             }
         }
 
+        // Replace the current editor selection.
         editor->m_editorUI->deselectAll();
 
-        if (selectedTriggers > 0)
+        if (selectedTriggers > 0) {
             editor->m_editorUI->selectObjects(selection, true);
+        }
 
+        // Refresh editor controls and Show Object Info.
         editor->m_editorUI->updateButtons();
         editor->m_editorUI->updateSpecialUIElements();
 
@@ -328,124 +272,6 @@ namespace {
     }
 }
 
-// =============================================================
-// Visibility hook
-// =============================================================
-
-class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
-    void updateVisibility(float dt) {
-        LevelEditorLayer::updateVisibility(dt);
-
-        // Only reapply our visibility changes when necessary.
-        applyLayerVisibility(this);
-    }
-};
-
-// =============================================================
-// EditorUI checkbox
-// =============================================================
-
-class $modify(LayerVisibilityEditorUI, EditorUI) {
-    bool init(LevelEditorLayer* editor) {
-        if (!EditorUI::init(editor))
-            return false;
-
-        s_hideOtherLayers = false;
-        s_lastAppliedLayer = -999;
-        s_visibilityNeedsUpdate = true;
-        s_originalVisibility.clear();
-
-        auto layerLabel = m_currentLayerLabel;
-
-        if (!layerLabel || !layerLabel->getParent()) {
-            log::warn("Hide Other Layers: layer label not found.");
-            return true;
-        }
-
-        auto offSprite = CCSprite::createWithSpriteFrameName(
-            "GJ_checkOff_001.png"
-        );
-
-        auto onSprite = CCSprite::createWithSpriteFrameName(
-            "GJ_checkOn_001.png"
-        );
-
-        if (!offSprite || !onSprite)
-            return true;
-
-        auto toggle = CCMenuItemToggler::create(
-            offSprite,
-            onSprite,
-            this,
-            menu_selector(LayerVisibilityEditorUI::onToggleHideLayers)
-        );
-
-        if (!toggle)
-            return true;
-
-        toggle->setScale(0.55f);
-
-        auto menu = CCMenu::create();
-
-        if (!menu)
-            return true;
-
-        menu->setID("hide-other-layers-menu");
-        menu->setPosition({0.f, 0.f});
-
-        CCPoint labelWorld = layerLabel->getParent()->convertToWorldSpace(
-            layerLabel->getPosition()
-        );
-
-        CCPoint labelLocal = this->convertToNodeSpace(labelWorld);
-
-        float labelHalfWidth =
-            layerLabel->getContentSize().width *
-            layerLabel->getScaleX() * 0.5f;
-
-        float toggleHalfWidth =
-            toggle->getContentSize().width *
-            toggle->getScaleX() * 0.5f;
-
-        float spacing = 6.f;
-
-        toggle->setPosition({
-            labelLocal.x - labelHalfWidth - toggleHalfWidth - spacing,
-            labelLocal.y
-        });
-
-        menu->addChild(toggle);
-        this->addChild(menu, 1000);
-
-        if (m_uiItems)
-            m_uiItems->addObject(menu);
-
-        return true;
-    }
-
-    void onToggleHideLayers(CCObject* sender) {
-        auto toggle = typeinfo_cast<CCMenuItemToggler*>(sender);
-
-        if (!toggle)
-            return;
-
-        s_hideOtherLayers = !toggle->isToggled();
-        s_visibilityNeedsUpdate = true;
-
-        if (m_editorLayer)
-            applyLayerVisibility(m_editorLayer);
-
-        log::info(
-            "Hide Other Layers: {}",
-            s_hideOtherLayers ? "ON" : "OFF"
-        );
-    }
-};
-
-// =============================================================
-// Trigger Finder pause menu
-// =============================================================
-
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor))
@@ -455,6 +281,7 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
+        // Left side of the pause menu.
         menu->setPosition({
             110.f,
             winSize.height * 0.5f
