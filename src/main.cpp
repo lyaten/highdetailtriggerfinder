@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
+#include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/utils/base64.hpp>
 
 #include <string>
@@ -47,6 +48,15 @@ namespace {
         1812, // On Death
         1347  // Follow
     };
+
+    // Enable both object-limit settings.
+    void enableUnlimitedObjectLimit(LevelEditorLayer* editor) {
+        if (!editor || !editor->m_level)
+            return;
+
+        editor->m_level->m_highObjectsEnabled = true;
+        editor->m_level->m_unlimitedObjectsEnabled = true;
+    }
 
     bool isSupportedTrigger(int id) {
         for (int trigger : SUPPORTED_TRIGGERS) {
@@ -228,7 +238,6 @@ namespace {
             }
         }
 
-        // Keep the result within the normal percentage range.
         if (percent < 0.f)
             percent = 0.f;
 
@@ -443,6 +452,27 @@ namespace {
             changed,
             named
         );
+    }
+}
+
+// Automatically enable unlimited object limits when a level opens
+// in the editor.
+class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
+    bool init(GJGameLevel* level, bool noUI) {
+        if (!LevelEditorLayer::init(level, noUI))
+            return false;
+
+        enableUnlimitedObjectLimit(this);
+
+        return true;
+    }
+
+    // The game's save-info update resets the two object-limit flags
+    // according to the current object count, so enable them again.
+    void updateLevelSaveInfo() {
+        LevelEditorLayer::updateLevelSaveInfo();
+
+        enableUnlimitedObjectLimit(this);
     }
 }
 
