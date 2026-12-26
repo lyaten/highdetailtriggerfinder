@@ -77,9 +77,8 @@ namespace {
 
             int propertyID = 0;
 
-            if (parseInt(key, propertyID)) {
+            if (parseInt(key, propertyID))
                 properties[propertyID] = value;
-            }
         }
 
         return properties;
@@ -102,13 +101,6 @@ namespace {
         return result;
     }
 
-    bool getBoolProperty(
-        const std::unordered_map<int, std::string>& properties,
-        int propertyID
-    ) {
-        return getIntProperty(properties, propertyID) != 0;
-    }
-
     std::vector<int> parseGroupIDs(const std::string& value) {
         std::vector<int> result;
         std::stringstream stream(value);
@@ -117,9 +109,8 @@ namespace {
         while (std::getline(stream, part, '.')) {
             int groupID = 0;
 
-            if (parseInt(part, groupID) && groupID > 0) {
+            if (parseInt(part, groupID) && groupID > 0)
                 result.push_back(groupID);
-            }
         }
 
         return result;
@@ -151,8 +142,6 @@ namespace {
         int groupID,
         const std::unordered_map<int, GroupInfo>& groups
     ) {
-        // Group 0 is also empty because normal group membership
-        // IDs are positive and group 0 is not stored in this map.
         return groupID == 0 || groups.find(groupID) == groups.end();
     }
 
@@ -179,7 +168,7 @@ namespace {
             info.objectID = getIntProperty(properties, 1);
             info.targetGroup = getIntProperty(properties, 51);
             info.centerGroup = getIntProperty(properties, 71);
-            info.highDetail = getBoolProperty(properties, 103);
+            info.highDetail = getIntProperty(properties, 103) != 0;
 
             // Pulse Target Type: 1 = Group, 0 = Channel.
             info.pulseTargetsGroup =
@@ -208,7 +197,7 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Pulse triggers targeting channels are excluded.
+            // Ignore Pulse triggers targeting channels.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
@@ -240,9 +229,8 @@ namespace {
                     );
                 }
             }
-            else if (mode == ScanMode::EmptyGroups) {
-                // Unlike the HD scan, group 0 is a valid
-                // empty-group search result.
+            else {
+                // Group 0 is considered empty.
                 matches = groupIsEmpty(
                     info.targetGroup,
                     groups
@@ -265,17 +253,16 @@ namespace {
             }
         }
 
-        // Use the editor's normal multi-object selection path.
-        // This updates the objects' selected state as well as
-        // the EditorUI selection array.
+        // Replace the current selection.
         editor->m_editorUI->deselectAll();
 
         if (selectedTriggers > 0) {
             editor->m_editorUI->selectObjects(selection, true);
         }
 
-        // Refresh editor controls immediately.
+        // Refresh editor controls AND the Show Object Info label.
         editor->m_editorUI->updateButtons();
+        editor->m_editorUI->updateSpecialUIElements();
 
         if (mode == ScanMode::HighDetail) {
             log::info(
@@ -294,8 +281,6 @@ namespace {
     }
 }
 
-// Only the pause menu is hooked.
-// There is no automatic scan when a level opens.
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor))
@@ -305,7 +290,7 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
-        // Custom buttons on the LEFT side.
+        // Left side of the pause menu.
         menu->setPosition({
             75.f,
             winSize.height * 0.5f
@@ -316,9 +301,9 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
         auto hdButton = CCMenuItemSpriteExtra::create(
             ButtonSprite::create(
                 "Find HD",
-                "goldFont.fnt",
-                "GJ_button_01.png",
-                0.7f
+                "bigFont.fnt",
+                "GJ_button_04.png",
+                0.6f
             ),
             this,
             menu_selector(TriggerFinderPauseLayer::onFindHD)
@@ -327,19 +312,45 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
         auto emptyButton = CCMenuItemSpriteExtra::create(
             ButtonSprite::create(
                 "Empty Groups",
-                "goldFont.fnt",
-                "GJ_button_01.png",
-                0.7f
+                "bigFont.fnt",
+                "GJ_button_04.png",
+                0.6f
             ),
             this,
             menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
-        hdButton->setPosition({0.f, 24.f});
-        emptyButton->setPosition({0.f, -24.f});
+        auto lockButton = CCMenuItemSpriteExtra::create(
+            ButtonSprite::create(
+                "Lock Preview",
+                "bigFont.fnt",
+                "GJ_button_04.png",
+                0.6f
+            ),
+            this,
+            menu_selector(TriggerFinderPauseLayer::onLockPreview)
+        );
+
+        auto unlockButton = CCMenuItemSpriteExtra::create(
+            ButtonSprite::create(
+                "Unlock Preview",
+                "bigFont.fnt",
+                "GJ_button_04.png",
+                0.6f
+            ),
+            this,
+            menu_selector(TriggerFinderPauseLayer::onUnlockPreview)
+        );
+
+        hdButton->setPosition({0.f, 42.f});
+        emptyButton->setPosition({0.f, 14.f});
+        lockButton->setPosition({0.f, -14.f});
+        unlockButton->setPosition({0.f, -42.f});
 
         menu->addChild(hdButton);
         menu->addChild(emptyButton);
+        menu->addChild(lockButton);
+        menu->addChild(unlockButton);
 
         this->addChild(menu, 100);
 
@@ -352,5 +363,17 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
     void onFindEmptyGroups(CCObject*) {
         runScan(m_editorLayer, ScanMode::EmptyGroups);
+    }
+
+    void onLockPreview(CCObject*) {
+        if (m_editorLayer && m_editorLayer->m_editorUI) {
+            m_editorLayer->m_editorUI->keyDown(KEY_F1, 0.0);
+        }
+    }
+
+    void onUnlockPreview(CCObject*) {
+        if (m_editorLayer && m_editorLayer->m_editorUI) {
+            m_editorLayer->m_editorUI->keyDown(KEY_F2, 0.0);
+        }
     }
 };
