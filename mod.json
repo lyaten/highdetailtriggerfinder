@@ -6,7 +6,7 @@
     "id": "lyaten.hdtriggerfinder",
     "name": "HD Trigger Finder",
     "version": "1.0.0",
-    "developer": "amogn",
+    "developer": "lyaten",
     "description": "Find High Detail and empty-group triggers from the editor pause menu.",
     "repository": "",
     "tags": ["editor", "utility"],
