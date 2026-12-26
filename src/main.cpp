@@ -223,20 +223,37 @@ namespace {
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
-            bool matches = groupMatches(
-                info.targetGroup,
-                mode,
-                groups
-            );
+            bool matches = false;
 
-            // Follow:
-            // In Empty Groups mode, either an empty Target Group ID
-            // OR an empty Follow Group ID is sufficient.
-            if (mode == ScanMode::EmptyGroups &&
-                info.objectID == 1347) {
-                matches =
-                    groupIsEmpty(info.targetGroup, groups) ||
-                    groupIsEmpty(info.secondaryGroup, groups);
+            if (info.objectID == 1347) {
+                // FOLLOW TRIGGER
+                //
+                // Empty Groups:
+                // Select if either group is empty.
+                //
+                // High Detail:
+                // Select if either group exists and all its
+                // objects are marked High Detail.
+
+                if (mode == ScanMode::EmptyGroups) {
+                    matches =
+                        groupIsEmpty(info.targetGroup, groups) ||
+                        groupIsEmpty(info.secondaryGroup, groups);
+                }
+                else {
+                    matches =
+                        groupIsHighDetail(info.targetGroup, groups) ||
+                        groupIsHighDetail(info.secondaryGroup, groups);
+                }
+            }
+            else {
+                // All other supported triggers only check
+                // their Target Group ID.
+                matches = groupMatches(
+                    info.targetGroup,
+                    mode,
+                    groups
+                );
             }
 
             if (matches) {
