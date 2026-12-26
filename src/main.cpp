@@ -76,6 +76,7 @@ namespace {
                 break;
 
             int propertyID = 0;
+
             if (parseInt(key, propertyID)) {
                 properties[propertyID] = value;
             }
@@ -89,10 +90,12 @@ namespace {
         int propertyID
     ) {
         auto it = properties.find(propertyID);
+
         if (it == properties.end())
             return 0;
 
         int result = 0;
+
         if (!parseInt(it->second, result))
             return 0;
 
@@ -148,7 +151,9 @@ namespace {
         int groupID,
         const std::unordered_map<int, GroupInfo>& groups
     ) {
-        return groups.find(groupID) == groups.end();
+        // Group 0 is also empty because normal group membership
+        // IDs are positive and group 0 is not stored in this map.
+        return groupID == 0 || groups.find(groupID) == groups.end();
     }
 
     void runScan(LevelEditorLayer* editor, ScanMode mode) {
@@ -182,7 +187,7 @@ namespace {
 
             info.groups = getGroupIDs(properties);
 
-            // Build the group membership lookup.
+            // Build group membership lookup.
             for (int groupID : info.groups) {
                 auto& group = groups[groupID];
                 group.objectCount++;
@@ -203,7 +208,7 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Pulse triggers targeting channels are never considered.
+            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
@@ -212,11 +217,11 @@ namespace {
             bool matches = false;
 
             if (mode == ScanMode::HighDetail) {
-                // Already-HD triggers are not useful search results.
+                // Already-HD triggers are not useful results.
                 if (info.highDetail)
                     continue;
 
-                // The trigger must have a valid target group.
+                // Group 0 is not a valid HD target.
                 if (info.targetGroup <= 0)
                     continue;
 
@@ -236,10 +241,8 @@ namespace {
                 }
             }
             else if (mode == ScanMode::EmptyGroups) {
-                // Find triggers whose target group has no objects.
-                if (info.targetGroup <= 0)
-                    continue;
-
+                // Unlike the HD scan, group 0 is a valid
+                // empty-group search result.
                 matches = groupIsEmpty(
                     info.targetGroup,
                     groups
@@ -262,11 +265,17 @@ namespace {
             }
         }
 
-        // Replace the editor selection with the scan results.
+        // Use the editor's normal multi-object selection path.
+        // This updates the objects' selected state as well as
+        // the EditorUI selection array.
         editor->m_editorUI->deselectAll();
+
         if (selectedTriggers > 0) {
-            editor->m_editorUI->changeSelectedObjects(selection, true);
+            editor->m_editorUI->selectObjects(selection, true);
         }
+
+        // Refresh editor controls immediately.
+        editor->m_editorUI->updateButtons();
 
         if (mode == ScanMode::HighDetail) {
             log::info(
@@ -286,7 +295,7 @@ namespace {
 }
 
 // Only the pause menu is hooked.
-// There is deliberately no EditorUI::init hook or level-open scan.
+// There is no automatic scan when a level opens.
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor))
@@ -296,7 +305,7 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
-        // Place the custom buttons on the LEFT side of the screen.
+        // Custom buttons on the LEFT side.
         menu->setPosition({
             75.f,
             winSize.height * 0.5f
