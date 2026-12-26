@@ -7,7 +7,7 @@
     "name": "HD Trigger Finder",
     "version": "1.0.0",
     "developer": "amogn",
-    "description": "Finds supported triggers whose directly targeted group contains only High Detail objects, then selects those triggers in the editor.",
+    "description": "Find supported HD and empty-group triggers from the editor pause menu.",
     "repository": "",
     "tags": ["editor", "utility"],
     "early-load": false,
