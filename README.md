@@ -14,10 +14,15 @@ Scans are run when the corresponding pause-menu button is pressed.
 - Move (901)
 - Alpha (1007)
 - Toggle (1049)
-- Rotate (1346), Center Group ID gets checked too
+- Rotate (1346)
 - Animate (1585)
 - Touch (1595)
-- Pulse (1006), only when Pulse Target Type is `Group` (value `1`). Channel-targeted Pulse triggers are ignored.
+- Pulse (1006), only when Pulse Target Type is `Group`. Channel-targeted Pulse triggers are ignored.
+- Stop (1616)
+- Follow Player Y (1814)
+- Reset (3618)
+- On Death (1812)
+- Follow (1347), either the Target Group ID or Follow Group ID are sufficient
 
 ## Object properties
 
@@ -27,7 +32,6 @@ The mod reads serialized object properties using `GameObject::getSaveString()`:
 - Target Group ID: key `51`
 - Pulse Target Type: key `52`
 - Group membership: key `57`
-- Rotate Center Group ID: key `71`
 - High Detail: key `103`
 
 ## Build
