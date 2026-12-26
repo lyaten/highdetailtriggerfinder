@@ -223,7 +223,6 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
@@ -235,33 +234,21 @@ namespace {
                 if (info.highDetail || info.targetGroup <= 0)
                     continue;
 
-                matches = groupIsHighDetail(
-                    info.targetGroup,
-                    groups
-                );
+                matches = groupIsHighDetail(info.targetGroup, groups);
 
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsHighDetail(
-                        info.centerGroup,
-                        groups
-                    );
+                    matches = groupIsHighDetail(info.centerGroup, groups);
                 }
             }
             else {
-                matches = groupIsEmpty(
-                    info.targetGroup,
-                    groups
-                );
+                matches = groupIsEmpty(info.targetGroup, groups);
 
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsEmpty(
-                        info.centerGroup,
-                        groups
-                    );
+                    matches = groupIsEmpty(info.centerGroup, groups);
                 }
             }
 
@@ -301,10 +288,7 @@ namespace {
 // =============================================================
 
 class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
-
-    // Normal object visibility.
     void updateVisibility(float dt) {
-        // Preserve the game's normal alpha and preview calculations.
         LevelEditorLayer::updateVisibility(dt);
 
         if (!s_hideOtherLayers || !m_objects)
@@ -321,7 +305,6 @@ class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
         }
     }
 
-    // Hitbox/debug drawing.
     void updateDebugDraw() {
         if (!s_hideOtherLayers || !m_objects) {
             LevelEditorLayer::updateDebugDraw();
@@ -330,30 +313,19 @@ class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
 
         int currentLayer = m_currentLayer;
 
-        // Remember each object's original visibility so it can be
-        // restored immediately after the debug-draw pass.
         std::vector<std::pair<GameObject*, bool>> visibilityStates;
         visibilityStates.reserve(m_objects->count());
 
         for (auto* object : CCArrayExt<GameObject*>(m_objects)) {
-            if (!object)
+            if (!object || isOnCurrentLayer(object, currentLayer))
                 continue;
 
-            if (isOnCurrentLayer(object, currentLayer))
-                continue;
-
-            bool wasVisible = object->isVisible();
-
-            visibilityStates.emplace_back(object, wasVisible);
-
-            // Temporarily hide this object while hitboxes are drawn.
+            visibilityStates.emplace_back(object, object->isVisible());
             object->setVisible(false);
         }
 
-        // Let the game perform its regular debug drawing.
         LevelEditorLayer::updateDebugDraw();
 
-        // Restore every object's previous visibility state.
         for (const auto& state : visibilityStates) {
             if (state.first)
                 state.first->setVisible(state.second);
@@ -372,11 +344,9 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
 
         s_hideOtherLayers = false;
 
-        // Use the layer number as the anchor.
-        // This avoids relying on the pink arrows added by other mods.
         auto layerLabel = m_currentLayerLabel;
 
-        if (!layerLabel) {
+        if (!layerLabel || !layerLabel->getParent()) {
             log::warn("Hide Other Layers: layer label not found.");
             return true;
         }
@@ -412,39 +382,35 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
         menu->setID("hide-other-layers-menu");
         menu->setPosition({0.f, 0.f});
 
-        // Put the checkbox below the layer number.
-        // Both are children of EditorUI, so their positions share
-        // the same coordinate system.
-        CCPoint labelPosition = layerLabel->getPosition();
+        // Convert the label's actual position into EditorUI coordinates.
+        CCPoint labelWorld = layerLabel->getParent()->convertToWorldSpace(
+            layerLabel->getPosition()
+        );
 
-        float labelHalfHeight =
-            layerLabel->getContentSize().height *
-            layerLabel->getScaleY() * 0.5f;
+        CCPoint labelLocal = this->convertToNodeSpace(labelWorld);
 
-        float checkboxHalfHeight =
-            toggle->getContentSize().height *
-            toggle->getScaleY() * 0.5f;
+        float labelHalfWidth =
+            layerLabel->getContentSize().width *
+            layerLabel->getScaleX() * 0.5f;
 
-        float verticalSpacing = 5.f;
+        float toggleHalfWidth =
+            toggle->getContentSize().width *
+            toggle->getScaleX() * 0.5f;
 
+        float spacing = 6.f;
+
+        // Position just LEFT of the layer number.
         toggle->setPosition({
-            labelPosition.x,
-            labelPosition.y -
-                labelHalfHeight -
-                checkboxHalfHeight -
-                verticalSpacing
+            labelLocal.x - labelHalfWidth - toggleHalfWidth - spacing,
+            labelLocal.y
         });
 
         menu->addChild(toggle);
         this->addChild(menu, 1000);
 
-        // Register with the game's own UI visibility system.
-        if (m_uiItems) {
+        // Let the vanilla Hide Editor UI system control this menu.
+        if (m_uiItems)
             m_uiItems->addObject(menu);
-        }
-        else {
-            log::warn("Hide Other Layers: m_uiItems is unavailable.");
-        }
 
         return true;
     }
@@ -456,15 +422,13 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
             return;
 
         // Checked = hide other layers.
-        // Unchecked = normal game transparency.
+        // Unchecked = normal transparency.
         s_hideOtherLayers = !toggle->isToggled();
 
-        if (m_editorLayer)
+        if (m_editorLayer) {
             m_editorLayer->updateVisibility(0.f);
-
-        // Refresh debug drawing as well.
-        if (m_editorLayer)
             m_editorLayer->updateDebugDraw();
+        }
 
         log::info(
             "Hide Other Layers: {}",
@@ -474,7 +438,7 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
 };
 
 // =============================================================
-// Existing Trigger Finder pause menu
+// Trigger Finder pause menu
 // =============================================================
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
