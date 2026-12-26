@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <sstream>
 #include <cstdlib>
+#include <utility>
 
 using namespace geode::prelude;
 
@@ -23,7 +24,6 @@ namespace {
         if (!object)
             return false;
 
-        // "All" layers.
         if (currentLayer == -1)
             return true;
 
@@ -297,10 +297,12 @@ namespace {
 }
 
 // =============================================================
-// Visibility hook
+// Visibility and hitbox hooks
 // =============================================================
 
 class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
+
+    // Normal object visibility.
     void updateVisibility(float dt) {
         // Preserve the game's normal alpha and preview calculations.
         LevelEditorLayer::updateVisibility(dt);
@@ -310,13 +312,51 @@ class $modify(LayerVisibilityEditorLayer, LevelEditorLayer) {
 
         int currentLayer = m_currentLayer;
 
-        // Hide other layers only after normal visibility is calculated.
         for (auto* object : CCArrayExt<GameObject*>(m_objects)) {
             if (!object)
                 continue;
 
             if (!isOnCurrentLayer(object, currentLayer))
                 object->setOpacity(0);
+        }
+    }
+
+    // Hitbox/debug drawing.
+    void updateDebugDraw() {
+        if (!s_hideOtherLayers || !m_objects) {
+            LevelEditorLayer::updateDebugDraw();
+            return;
+        }
+
+        int currentLayer = m_currentLayer;
+
+        // Remember each object's original visibility so it can be
+        // restored immediately after the debug-draw pass.
+        std::vector<std::pair<GameObject*, bool>> visibilityStates;
+        visibilityStates.reserve(m_objects->count());
+
+        for (auto* object : CCArrayExt<GameObject*>(m_objects)) {
+            if (!object)
+                continue;
+
+            if (isOnCurrentLayer(object, currentLayer))
+                continue;
+
+            bool wasVisible = object->isVisible();
+
+            visibilityStates.emplace_back(object, wasVisible);
+
+            // Temporarily hide this object while hitboxes are drawn.
+            object->setVisible(false);
+        }
+
+        // Let the game perform its regular debug drawing.
+        LevelEditorLayer::updateDebugDraw();
+
+        // Restore every object's previous visibility state.
+        for (const auto& state : visibilityStates) {
+            if (state.first)
+                state.first->setVisible(state.second);
         }
     }
 };
@@ -332,12 +372,12 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
 
         s_hideOtherLayers = false;
 
-        // Use the pink next-layer arrow as the positioning reference.
-        // This keeps the checkbox away from the blue go-to-layer arrow.
-        auto nextButton = m_layerNextBtn;
+        // Use the layer number as the anchor.
+        // This avoids relying on the pink arrows added by other mods.
+        auto layerLabel = m_currentLayerLabel;
 
-        if (!nextButton) {
-            log::warn("Hide Other Layers: next-layer button not found.");
+        if (!layerLabel) {
+            log::warn("Hide Other Layers: layer label not found.");
             return true;
         }
 
@@ -372,32 +412,33 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
         menu->setID("hide-other-layers-menu");
         menu->setPosition({0.f, 0.f});
 
-        // Convert the next arrow position into EditorUI coordinates.
-        CCPoint worldPosition =
-            nextButton->getParent()->convertToWorldSpace(
-                nextButton->getPosition()
-            );
+        // Put the checkbox below the layer number.
+        // Both are children of EditorUI, so their positions share
+        // the same coordinate system.
+        CCPoint labelPosition = layerLabel->getPosition();
 
-        CCPoint localPosition =
-            this->convertToNodeSpace(worldPosition);
+        float labelHalfHeight =
+            layerLabel->getContentSize().height *
+            layerLabel->getScaleY() * 0.5f;
 
-        float buttonHalfWidth =
-            nextButton->getContentSize().width *
-            nextButton->getScaleX() * 0.5f;
+        float checkboxHalfHeight =
+            toggle->getContentSize().height *
+            toggle->getScaleY() * 0.5f;
 
-        float spacing = 7.f;
+        float verticalSpacing = 5.f;
 
-        // Place checkbox to the RIGHT of the pink next-layer arrow.
         toggle->setPosition({
-            localPosition.x + buttonHalfWidth + spacing,
-            localPosition.y
+            labelPosition.x,
+            labelPosition.y -
+                labelHalfHeight -
+                checkboxHalfHeight -
+                verticalSpacing
         });
 
         menu->addChild(toggle);
         this->addChild(menu, 1000);
 
-        // Register the menu with the game's own UI visibility system.
-        // EditorUI::showUI iterates m_uiItems and hides/shows each item.
+        // Register with the game's own UI visibility system.
         if (m_uiItems) {
             m_uiItems->addObject(menu);
         }
@@ -414,14 +455,16 @@ class $modify(LayerVisibilityEditorUI, EditorUI) {
         if (!toggle)
             return;
 
-        // Invert the toggler state:
-        // checked   = hide other layers
-        // unchecked = use normal game transparency
+        // Checked = hide other layers.
+        // Unchecked = normal game transparency.
         s_hideOtherLayers = !toggle->isToggled();
 
-        // Immediately recalculate visibility.
         if (m_editorLayer)
             m_editorLayer->updateVisibility(0.f);
+
+        // Refresh debug drawing as well.
+        if (m_editorLayer)
+            m_editorLayer->updateDebugDraw();
 
         log::info(
             "Hide Other Layers: {}",
