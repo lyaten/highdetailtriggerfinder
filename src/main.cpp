@@ -1,6 +1,7 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
+#include <Geode/modify/EditorUI.hpp>
 
 #include <string>
 #include <vector>
@@ -9,6 +10,23 @@
 #include <cstdlib>
 
 using namespace geode::prelude;
+
+// Allows our pause-menu buttons to send vanilla editor key commands.
+class $modify(TriggerFinderEditorUI, EditorUI) {
+    static inline bool s_allowTriggerFinderKey = false;
+
+    void triggerFinderSendKey(enumKeyCodes key) {
+        s_allowTriggerFinderKey = true;
+        this->keyDown(key, 0.0);
+    }
+
+    void keyDown(enumKeyCodes key, double timestamp) {
+        if (key == KEY_Escape || s_allowTriggerFinderKey) {
+            s_allowTriggerFinderKey = false;
+            EditorUI::keyDown(key, timestamp);
+        }
+    }
+};
 
 namespace {
     enum class ScanMode {
@@ -154,7 +172,6 @@ namespace {
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
-        // Serialize and parse every object only once.
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object)
                 continue;
@@ -169,14 +186,9 @@ namespace {
             info.targetGroup = getIntProperty(properties, 51);
             info.centerGroup = getIntProperty(properties, 71);
             info.highDetail = getIntProperty(properties, 103) != 0;
-
-            // Pulse Target Type: 1 = Group, 0 = Channel.
-            info.pulseTargetsGroup =
-                getIntProperty(properties, 52) == 1;
-
+            info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
             info.groups = getGroupIDs(properties);
 
-            // Build group membership lookup.
             for (int groupID : info.groups) {
                 auto& group = groups[groupID];
                 group.objectCount++;
@@ -197,7 +209,6 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Ignore Pulse triggers targeting channels.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
@@ -206,44 +217,24 @@ namespace {
             bool matches = false;
 
             if (mode == ScanMode::HighDetail) {
-                // Already-HD triggers are not useful results.
-                if (info.highDetail)
+                if (info.highDetail || info.targetGroup <= 0)
                     continue;
 
-                // Group 0 is not a valid HD target.
-                if (info.targetGroup <= 0)
-                    continue;
+                matches = groupIsHighDetail(info.targetGroup, groups);
 
-                matches = groupIsHighDetail(
-                    info.targetGroup,
-                    groups
-                );
-
-                // Rotate can also affect its center group.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsHighDetail(
-                        info.centerGroup,
-                        groups
-                    );
+                    matches = groupIsHighDetail(info.centerGroup, groups);
                 }
             }
             else {
-                // Group 0 is considered empty.
-                matches = groupIsEmpty(
-                    info.targetGroup,
-                    groups
-                );
+                matches = groupIsEmpty(info.targetGroup, groups);
 
-                // A nonzero Rotate center group must also be empty.
                 if (matches &&
                     info.objectID == 1346 &&
                     info.centerGroup > 0) {
-                    matches = groupIsEmpty(
-                        info.centerGroup,
-                        groups
-                    );
+                    matches = groupIsEmpty(info.centerGroup, groups);
                 }
             }
 
@@ -253,29 +244,26 @@ namespace {
             }
         }
 
-        // Replace the current selection.
         editor->m_editorUI->deselectAll();
 
         if (selectedTriggers > 0) {
             editor->m_editorUI->selectObjects(selection, true);
         }
 
-        // Refresh editor controls AND the Show Object Info label.
+        // Refresh selection controls and Show Object Info.
         editor->m_editorUI->updateButtons();
         editor->m_editorUI->updateSpecialUIElements();
 
         if (mode == ScanMode::HighDetail) {
             log::info(
-                "HD Trigger Finder: checked {} triggers, selected {}.",
-                checkedTriggers,
-                selectedTriggers
+                "HD Trigger Finder: checked {}, selected {}.",
+                checkedTriggers, selectedTriggers
             );
         }
         else {
             log::info(
-                "Empty Group Finder: checked {} triggers, selected {}.",
-                checkedTriggers,
-                selectedTriggers
+                "Empty Group Finder: checked {}, selected {}.",
+                checkedTriggers, selectedTriggers
             );
         }
     }
@@ -290,62 +278,53 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
-        // Left side of the pause menu.
+        // Keep the buttons on the left, but safely inside the screen.
         menu->setPosition({
-            75.f,
+            85.f,
             winSize.height * 0.5f
         });
 
         menu->setID("trigger-finder-menu");
 
-        auto hdButton = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create(
-                "Find HD",
-                "bigFont.fnt",
+        auto makeButton = [this](const char* label, SEL_MenuHandler callback) {
+            auto sprite = ButtonSprite::create(
+                label,
+                "goldFont.fnt",
                 "GJ_button_04.png",
-                0.6f
-            ),
-            this,
+                0.35f
+            );
+
+            return CCMenuItemSpriteExtra::create(
+                sprite,
+                this,
+                callback
+            );
+        };
+
+        auto hdButton = makeButton(
+            "HD",
             menu_selector(TriggerFinderPauseLayer::onFindHD)
         );
 
-        auto emptyButton = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create(
-                "Empty Groups",
-                "bigFont.fnt",
-                "GJ_button_04.png",
-                0.6f
-            ),
-            this,
+        auto emptyButton = makeButton(
+            "EMPTY",
             menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
-        auto lockButton = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create(
-                "Lock Preview",
-                "bigFont.fnt",
-                "GJ_button_04.png",
-                0.6f
-            ),
-            this,
+        auto lockButton = makeButton(
+            "LOCK",
             menu_selector(TriggerFinderPauseLayer::onLockPreview)
         );
 
-        auto unlockButton = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create(
-                "Unlock Preview",
-                "bigFont.fnt",
-                "GJ_button_04.png",
-                0.6f
-            ),
-            this,
+        auto unlockButton = makeButton(
+            "UNLOCK",
             menu_selector(TriggerFinderPauseLayer::onUnlockPreview)
         );
 
-        hdButton->setPosition({0.f, 42.f});
-        emptyButton->setPosition({0.f, 14.f});
-        lockButton->setPosition({0.f, -14.f});
-        unlockButton->setPosition({0.f, -42.f});
+        hdButton->setPosition({0.f, 45.f});
+        emptyButton->setPosition({0.f, 15.f});
+        lockButton->setPosition({0.f, -15.f});
+        unlockButton->setPosition({0.f, -45.f});
 
         menu->addChild(hdButton);
         menu->addChild(emptyButton);
@@ -367,13 +346,17 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
     void onLockPreview(CCObject*) {
         if (m_editorLayer && m_editorLayer->m_editorUI) {
-            m_editorLayer->m_editorUI->keyDown(KEY_F1, 0.0);
+            static_cast<TriggerFinderEditorUI*>(
+                m_editorLayer->m_editorUI
+            )->triggerFinderSendKey(KEY_F1);
         }
     }
 
     void onUnlockPreview(CCObject*) {
         if (m_editorLayer && m_editorLayer->m_editorUI) {
-            m_editorLayer->m_editorUI->keyDown(KEY_F2, 0.0);
+            static_cast<TriggerFinderEditorUI*>(
+                m_editorLayer->m_editorUI
+            )->triggerFinderSendKey(KEY_F2);
         }
     }
 };
