@@ -1,3 +1,4 @@
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
@@ -46,10 +47,17 @@ namespace {
         1814, // Follow Player Y
         3618, // Reset
         1812, // On Death
-        1347  // Follow
+        1347, // Follow
+
+        // Newly supported triggers
+        2067, // Scale
+        1815, // Collision
+        3604, // Event
+        3613, // UI
+        3615, // Time Event
+        3662  // Link Visible
     };
 
-    // Enable both object-limit settings.
     void enableUnlimitedObjectLimit(LevelEditorLayer* editor) {
         if (!editor || !editor->m_level)
             return;
@@ -174,7 +182,6 @@ namespace {
         return groupIsEmpty(groupID, groups);
     }
 
-    // Checks whether a Start Position already has a custom name.
     bool hasStartPosName(StartPosObject* startPos) {
         if (!startPos || !startPos->m_startSettings)
             return false;
@@ -190,8 +197,6 @@ namespace {
         return !name.empty();
     }
 
-    // Calculates a Start Position's percentage using GD's
-    // horizontal or time-based percentage system.
     float getStartPosPercent(
         LevelEditorLayer* editor,
         StartPosObject* startPos
@@ -201,7 +206,6 @@ namespace {
 
         float percent = 0.f;
 
-        // Time-based percentage calculation.
         if (editor->m_level->m_timestamp > 0) {
             auto settings = startPos->m_startSettings;
 
@@ -219,11 +223,9 @@ namespace {
             float totalProgress =
                 2.f * static_cast<float>(editor->m_level->m_timestamp);
 
-            if (totalProgress > 0.f) {
+            if (totalProgress > 0.f)
                 percent = (progress / totalProgress) * 100.f;
-            }
         }
-        // Traditional horizontal percentage calculation.
         else {
             auto director = CCDirector::sharedDirector();
 
@@ -256,7 +258,7 @@ namespace {
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
-        // Parse every object once and build group membership data.
+        // Build group membership information.
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object)
                 continue;
@@ -332,8 +334,8 @@ namespace {
                 }
             }
             else {
-                // All other supported triggers only check
-                // their Target Group ID.
+                // All other supported triggers, including the six
+                // newly added ones, check their Target Group ID.
                 matches = groupMatches(
                     info.targetGroup,
                     mode,
@@ -350,11 +352,9 @@ namespace {
         // Replace the current editor selection.
         editor->m_editorUI->deselectAll();
 
-        if (selectedTriggers > 0) {
+        if (selectedTriggers > 0)
             editor->m_editorUI->selectObjects(selection, true);
-        }
 
-        // Refresh editor controls and Show Object Info.
         editor->m_editorUI->updateButtons();
         editor->m_editorUI->updateSpecialUIElements();
 
@@ -430,14 +430,12 @@ namespace {
                 named++;
             }
 
-            // Only select Start Positions that actually changed.
             if (wasChanged) {
                 selection->addObject(startPos);
                 changed++;
             }
         }
 
-        // Replace the current selection only if something changed.
         if (changed > 0) {
             editor->m_editorUI->deselectAll();
             editor->m_editorUI->selectObjects(selection, true);
@@ -455,8 +453,7 @@ namespace {
     }
 }
 
-// Automatically enable unlimited object limits when a level opens
-// in the editor.
+// Automatically enable unlimited object limits when a level opens.
 class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
     bool init(GJGameLevel* level, bool noUI) {
         if (!LevelEditorLayer::init(level, noUI))
@@ -467,14 +464,12 @@ class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
         return true;
     }
 
-    // The game's save-info update resets the two object-limit flags
-    // according to the current object count, so enable them again.
     void updateLevelSaveInfo() {
         LevelEditorLayer::updateLevelSaveInfo();
 
         enableUnlimitedObjectLimit(this);
     }
-}; // Fixed: the class definition must end with a semicolon.
+}; // Required semicolon.
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
@@ -485,7 +480,6 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
         auto menu = CCMenu::create();
 
-        // Left side of the pause menu.
         menu->setPosition({
             110.f,
             winSize.height * 0.5f
