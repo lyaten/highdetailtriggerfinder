@@ -1,6 +1,6 @@
-# HD Trigger Finder
+# Trigger cleanup and startpos setup
 
-HD Trigger Finder is a vibecoded Geometry Dash editor utility for Android ARM64.
+ This is a vibecoded Geometry Dash editor utility for Android ARM64.
 
 It provides tools to find High Detail and empty-group triggers, configure Start Positions in bulk, and fully remove the editor's object limits.
 
