@@ -1,5 +1,6 @@
 
 #include <Geode/Geode.hpp>
+#include <Geode/binding/SpawnTriggerGameObject.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/utils/base64.hpp>
@@ -59,6 +60,7 @@ namespace {
         3608, // Spawn Particle
         1611, // Count
         1811, // Instant Count
+        1268, // Spawn (only without remaps)
 
         3011, // Edit Area Move
         3012, // Edit Area Fade
@@ -293,7 +295,6 @@ namespace {
             info.highDetail = getIntProperty(properties, 103) != 0;
             info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
 
-            // Edit Area triggers use property 255 for Use EID.
             info.useEID =
                 getIntProperty(properties, USE_EID_PROPERTY) != 0;
 
@@ -315,11 +316,23 @@ namespace {
         int checkedTriggers = 0;
         int selectedTriggers = 0;
         int skippedEIDTriggers = 0;
+        int skippedRemappedSpawnTriggers = 0;
 
         // Second pass: evaluate triggers.
         for (const auto& info : objects) {
             if (!isSupportedTrigger(info.objectID))
                 continue;
+
+            // Spawn triggers with remap entries are excluded.
+            if (info.objectID == 1268) {
+                auto spawnTrigger =
+                    static_cast<SpawnTriggerGameObject*>(info.object);
+
+                if (!spawnTrigger->m_remapObjects.empty()) {
+                    skippedRemappedSpawnTriggers++;
+                    continue;
+                }
+            }
 
             // Completely ignore Edit Area triggers using EID.
             if (isEditAreaTrigger(info.objectID) && info.useEID) {
@@ -357,8 +370,7 @@ namespace {
             }
             else {
                 // All other supported triggers check only Target Group ID.
-                // Includes Count, Instant Count, Rotate, Follow Player Y,
-                // and Edit Area triggers with Use EID disabled.
+                // Includes Spawn triggers without remap entries.
                 matches = groupMatches(
                     info.targetGroup,
                     mode,
@@ -381,13 +393,14 @@ namespace {
         editor->m_editorUI->updateSpecialUIElements();
 
         log::info(
-            "{}: checked {} triggers, selected {}, skipped {} Edit Area EID triggers.",
+            "{}: checked {} triggers, selected {}, skipped {} Edit Area EID triggers and {} remapped Spawn triggers.",
             mode == ScanMode::HighDetail
                 ? "HD Trigger Finder"
                 : "Empty Group Finder",
             checkedTriggers,
             selectedTriggers,
-            skippedEIDTriggers
+            skippedEIDTriggers,
+            skippedRemappedSpawnTriggers
         );
     }
 
@@ -421,8 +434,6 @@ namespace {
         }
 
         // Detect suspicious time-based results.
-        // If every Start Position is at 0% or 100%, the calculation
-        // may have failed, so do not assign any new percentage names.
         bool invalidPercentages = false;
 
         if (!isPlatformer && !startPositions.empty()) {
@@ -479,7 +490,6 @@ namespace {
             }
 
             // Do not assign percentage names in Platformer levels.
-            // Also skip naming if all calculated values are endpoints.
             if (!isPlatformer && !hasStartPosName(startPos)) {
                 if (invalidPercentages) {
                     skippedNames++;
