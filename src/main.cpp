@@ -1,4 +1,3 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
@@ -36,9 +35,28 @@ namespace {
     };
 
     const std::vector<int> SUPPORTED_TRIGGERS = {
-        901, 1007, 1049, 1346, 1585, 1595, 1006,
-        1616, 1814, 3618, 1812, 1347, 2067, 1815,
-        3604, 3613, 3615, 3662, 1813, 1816, 1611, 1811
+        901,  // Move
+        1007, // Alpha
+        1049, // Toggle
+        1346, // Rotate
+        1585, // Animate
+        1595, // Touch
+        1006, // Pulse
+        1616, // Stop
+        1814, // Follow Player Y
+        3618, // Reset
+        1812, // On Death
+        1347, // Follow
+        2067, // Scale
+        1815, // Collision
+        3604, // Event
+        3613, // UI
+        3615, // Time Event
+        3662, // Link Visible
+        1813, // Spawn Particle
+        1816, // Instant Collision
+        1611, // Count
+        1811  // Instant Count
     };
 
     void enableUnlimitedObjectLimit(LevelEditorLayer* editor) {
@@ -234,6 +252,7 @@ namespace {
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
+        // First pass: collect objects and build group membership.
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object)
                 continue;
@@ -242,20 +261,19 @@ namespace {
             info.object = object;
 
             auto saveString = object->getSaveString(editor);
+            auto properties = parseObjectProperties(saveString);
 
-            // Diagnostic output for the two problematic trigger types.
-            if (object->m_objectID == 1813 ||
-                object->m_objectID == 1816) {
-                log::info(
-                    "Trigger Finder DEBUG - Object ID {}: {}",
-                    object->m_objectID,
+            info.objectID = getIntProperty(properties, 1);
+
+            // Diagnostic output using the serialized object ID.
+            if (info.objectID == 1813 || info.objectID == 1816) {
+                log::warn(
+                    "TRIGGER DEBUG ID {}: {}",
+                    info.objectID,
                     saveString
                 );
             }
 
-            auto properties = parseObjectProperties(saveString);
-
-            info.objectID = getIntProperty(properties, 1);
             info.targetGroup = getIntProperty(properties, 51);
             info.secondaryGroup = getIntProperty(properties, 71);
             info.highDetail = getIntProperty(properties, 103) != 0;
@@ -278,24 +296,29 @@ namespace {
         int checkedTriggers = 0;
         int selectedTriggers = 0;
 
+        // Second pass: evaluate triggers.
         for (const auto& info : objects) {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
+            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
             checkedTriggers++;
 
+            // Already-HD triggers are not useful HD results.
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
             bool matches = false;
 
-            if (info.objectID == 1347 ||
+            // Follow, Spawn Particle and Instant Collision.
+            if (
+                info.objectID == 1347 ||
                 info.objectID == 1813 ||
-                info.objectID == 1816) {
-
+                info.objectID == 1816
+            ) {
                 if (mode == ScanMode::EmptyGroups) {
                     matches =
                         groupIsEmpty(info.targetGroup, groups) ||
@@ -308,6 +331,8 @@ namespace {
                 }
             }
             else {
+                // All other supported triggers check only Target Group ID.
+                // Includes Count, Instant Count, Rotate and Follow Player Y.
                 matches = groupMatches(
                     info.targetGroup,
                     mode,
@@ -368,16 +393,19 @@ namespace {
             auto settings = startPos->m_startSettings;
             bool wasChanged = false;
 
+            // Enable Inactive.
             if (!settings->m_disableStartPos) {
                 settings->m_disableStartPos = true;
                 wasChanged = true;
             }
 
+            // Enable Online.
             if (!settings->m_online) {
                 settings->m_online = true;
                 wasChanged = true;
             }
 
+            // Do not assign percentage names in Platformer levels.
             if (!isPlatformer && !hasStartPosName(startPos)) {
                 int percent = static_cast<int>(
                     std::floor(getStartPosPercent(editor, startPos))
