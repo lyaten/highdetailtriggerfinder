@@ -56,7 +56,6 @@ namespace {
         3615, // Time Event
         3662, // Link Visible
         3608, // Spawn Particle
-        3609, // Instant Collision
         1611, // Count
         1811, // Instant Count
 
@@ -67,7 +66,6 @@ namespace {
         3015  // Edit Area Scale
     };
 
-    // Edit Area serialized property key.
     constexpr int USE_EID_PROPERTY = 255;
 
     bool isEditAreaTrigger(int id) {
@@ -280,8 +278,8 @@ namespace {
 
             info.objectID = getIntProperty(properties, 1);
 
-            // Diagnostic output for Spawn Particle and Instant Collision.
-            if (info.objectID == 3608 || info.objectID == 3609) {
+            // Diagnostic output for Spawn Particle.
+            if (info.objectID == 3608) {
                 log::warn(
                     "TRIGGER DEBUG ID {}: {}",
                     info.objectID,
@@ -340,11 +338,10 @@ namespace {
 
             bool matches = false;
 
-            // Follow, Spawn Particle and Instant Collision.
+            // Follow and Spawn Particle use two group IDs.
             if (
                 info.objectID == 1347 ||
-                info.objectID == 3608 ||
-                info.objectID == 3609
+                info.objectID == 3608
             ) {
                 if (mode == ScanMode::EmptyGroups) {
                     matches =
