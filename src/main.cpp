@@ -4,7 +4,6 @@
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/utils/base64.hpp>
-
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -59,6 +58,7 @@ namespace {
         3615, // Time Event
         3662, // Link Visible
         3608, // Spawn Particle
+        3609, // Instant Collision
         1611, // Count
         1811, // Instant Count
         1268, // Spawn (only without remaps)
@@ -216,6 +216,40 @@ namespace {
         }
 
         return groupIsEmpty(groupID, groups, remappedGroups);
+    }
+
+    // Instant Collision has two independent target groups.
+    // A zero/unset ID is ignored if the other ID is configured.
+    // If both IDs are zero/unset, it still matches Empty Groups.
+    bool instantCollisionMatches(
+        int trueID,
+        int falseID,
+        ScanMode mode,
+        const std::unordered_map<int, GroupInfo>& groups,
+        const std::unordered_set<int>& remappedGroups
+    ) {
+        if (mode == ScanMode::HighDetail) {
+            return (
+                trueID > 0 &&
+                groupIsHighDetail(trueID, groups, remappedGroups)
+            ) || (
+                falseID > 0 &&
+                groupIsHighDetail(falseID, groups, remappedGroups)
+            );
+        }
+
+        // Both options are unset or zero: select the trigger.
+        if (trueID <= 0 && falseID <= 0)
+            return true;
+
+        // Only evaluate IDs that are actually configured.
+        return (
+            trueID > 0 &&
+            groupIsEmpty(trueID, groups, remappedGroups)
+        ) || (
+            falseID > 0 &&
+            groupIsEmpty(falseID, groups, remappedGroups)
+        );
     }
 
     bool hasStartPosName(StartPosObject* startPos) {
@@ -388,11 +422,12 @@ namespace {
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
-            // Follow and Spawn Particle use two group IDs.
+            // Follow, Spawn Particle and Instant Collision use two IDs.
             // If either ID is affected by remapping, skip the whole trigger.
             if (
                 info.objectID == 1347 ||
-                info.objectID == 3608
+                info.objectID == 3608 ||
+                info.objectID == 3609
             ) {
                 if (
                     isRemappedGroup(info.targetGroup, remappedGroups) ||
@@ -412,7 +447,17 @@ namespace {
 
             bool matches = false;
 
-            if (
+            if (info.objectID == 3609) {
+                // Instant Collision: True ID (51) OR False ID (71).
+                matches = instantCollisionMatches(
+                    info.targetGroup,
+                    info.secondaryGroup,
+                    mode,
+                    groups,
+                    remappedGroups
+                );
+            }
+            else if (
                 info.objectID == 1347 ||
                 info.objectID == 3608
             ) {
