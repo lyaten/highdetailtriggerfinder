@@ -49,13 +49,17 @@ namespace {
         1812, // On Death
         1347, // Follow
 
-        // Newly supported triggers
         2067, // Scale
         1815, // Collision
         3604, // Event
         3613, // UI
         3615, // Time Event
-        3662  // Link Visible
+        3662, // Link Visible
+
+        1813, // Spawn Particle
+        1816, // Instant Collision
+        1611, // Count
+        1811  // Instant Count
     };
 
     void enableUnlimitedObjectLimit(LevelEditorLayer* editor) {
@@ -275,6 +279,8 @@ namespace {
             // Key 71:
             // Rotate = Center Group ID
             // Follow = Follow Group ID
+            // Spawn Particle = Position Group
+            // Instant Collision = False ID
             info.secondaryGroup = getIntProperty(properties, 71);
 
             info.highDetail = getIntProperty(properties, 103) != 0;
@@ -313,9 +319,13 @@ namespace {
 
             bool matches = false;
 
-            if (info.objectID == 1347) {
-                // FOLLOW TRIGGER
-                //
+            // Follow, Spawn Particle and Instant Collision
+            // each have two relevant group IDs.
+            if (
+                info.objectID == 1347 ||
+                info.objectID == 1813 ||
+                info.objectID == 1816
+            ) {
                 // Empty Groups:
                 // Either group being empty is sufficient.
                 //
@@ -334,8 +344,14 @@ namespace {
                 }
             }
             else {
-                // All other supported triggers, including the six
-                // newly added ones, check their Target Group ID.
+                // All other supported triggers only check
+                // their Target Group ID (property 51).
+                //
+                // This includes Count and Instant Count.
+                // Their Item ID is not a group ID.
+                //
+                // Rotate continues to ignore Center Group ID.
+                // Follow Player Y also only checks Target Group ID.
                 matches = groupMatches(
                     info.targetGroup,
                     mode,
@@ -469,7 +485,7 @@ class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
 
         enableUnlimitedObjectLimit(this);
     }
-}; // Required semicolon.
+};
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
