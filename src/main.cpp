@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <algorithm>
+#include <utility>
 
 using namespace geode::prelude;
 
@@ -399,11 +400,8 @@ namespace {
 
         bool isPlatformer = editor->m_levelSettings->m_platformerMode;
 
-        CCArray* selection = CCArray::create();
-
-        int checked = 0;
-        int changed = 0;
-        int named = 0;
+        // Gather all Start Positions and calculate their percentages first.
+        std::vector<std::pair<StartPosObject*, float>> startPositions;
 
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object || object->m_objectID != 31)
@@ -413,6 +411,55 @@ namespace {
 
             if (!startPos->m_startSettings)
                 continue;
+
+            float percent = 0.f;
+
+            if (!isPlatformer)
+                percent = getStartPosPercent(editor, startPos);
+
+            startPositions.emplace_back(startPos, percent);
+        }
+
+        // Detect suspicious time-based results.
+        // If every Start Position is at 0% or 100%, the calculation
+        // may have failed, so do not assign any new percentage names.
+        bool invalidPercentages = false;
+
+        if (!isPlatformer && !startPositions.empty()) {
+            bool allAtEndpoints = true;
+
+            for (const auto& entry : startPositions) {
+                float percent = entry.second;
+
+                bool isAtZero = percent <= 0.5f;
+                bool isAtHundred = percent >= 99.5f;
+
+                if (!isAtZero && !isAtHundred) {
+                    allAtEndpoints = false;
+                    break;
+                }
+            }
+
+            invalidPercentages = allAtEndpoints;
+        }
+
+        if (invalidPercentages) {
+            log::warn(
+                "Set Startpos: percentage calculation returned only 0%%/100%% values. "
+                "Skipping all new percentage names to avoid incorrect names."
+            );
+        }
+
+        CCArray* selection = CCArray::create();
+
+        int checked = 0;
+        int changed = 0;
+        int named = 0;
+        int skippedNames = 0;
+
+        for (const auto& entry : startPositions) {
+            auto startPos = entry.first;
+            float percentValue = entry.second;
 
             checked++;
 
@@ -432,18 +479,24 @@ namespace {
             }
 
             // Do not assign percentage names in Platformer levels.
+            // Also skip naming if all calculated values are endpoints.
             if (!isPlatformer && !hasStartPosName(startPos)) {
-                int percent = static_cast<int>(
-                    std::floor(getStartPosPercent(editor, startPos))
-                );
-
-                settings->m_startPosName =
-                    utils::base64::encode(
-                        fmt::format("{}%", percent)
+                if (invalidPercentages) {
+                    skippedNames++;
+                }
+                else {
+                    int percent = static_cast<int>(
+                        std::floor(percentValue)
                     );
 
-                wasChanged = true;
-                named++;
+                    settings->m_startPosName =
+                        utils::base64::encode(
+                            fmt::format("{}%", percent)
+                        );
+
+                    wasChanged = true;
+                    named++;
+                }
             }
 
             if (wasChanged) {
@@ -461,10 +514,11 @@ namespace {
         }
 
         log::info(
-            "Set Startpos: checked {}, changed {}, named {}.",
+            "Set Startpos: checked {}, changed {}, named {}, skipped {} names.",
             checked,
             changed,
-            named
+            named,
+            skippedNames
         );
     }
 }
