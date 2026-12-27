@@ -1,8 +1,8 @@
 # HD Trigger Finder
 
-HD Trigger Finder is a Geometry Dash editor utility for Android ARM64.
+HD Trigger Finder is a vibecoded Geometry Dash editor utility for Android ARM64.
 
-It provides tools to find High Detail and empty-group triggers, configure Start Positions in bulk, and enable the editor's unlimited-object flags.
+It provides tools to find High Detail and empty-group triggers, configure Start Positions in bulk, and fully remove the editor's object limits.
 
 ## Compatibility
 
@@ -15,7 +15,3 @@ It provides tools to find High Detail and empty-group triggers, configure Start 
 - **HD Triggers** — selects supported triggers whose relevant target group(s) contain only High Detail objects.
 - **Empty Triggers** — selects supported triggers whose relevant target group(s) are empty.
 - **Set Startpos** — enables Inactive and Online for Start Positions, adds percentage names when appropriate, and selects changed Start Positions.
-
-Edit Area Move, Fade, Rotate, Tint, and Scale triggers are supported when **Use EID** is disabled. Edit Area triggers using EID are ignored.
-
-Instant Collision is not supported.
