@@ -1,6 +1,6 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/binding/SpawnTriggerGameObject.hpp>
+#include <Geode/binding/ChanceObject.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/utils/base64.hpp>
@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <sstream>
 #include <cstdlib>
 #include <cmath>
@@ -169,10 +170,22 @@ namespace {
         return parseGroupIDs(it->second);
     }
 
+    bool isRemappedGroup(
+        int groupID,
+        const std::unordered_set<int>& remappedGroups
+    ) {
+        return groupID > 0 &&
+               remappedGroups.find(groupID) != remappedGroups.end();
+    }
+
     bool groupIsHighDetail(
         int groupID,
-        const std::unordered_map<int, GroupInfo>& groups
+        const std::unordered_map<int, GroupInfo>& groups,
+        const std::unordered_set<int>& remappedGroups
     ) {
+        if (isRemappedGroup(groupID, remappedGroups))
+            return false;
+
         auto it = groups.find(groupID);
 
         return it != groups.end() &&
@@ -182,20 +195,27 @@ namespace {
 
     bool groupIsEmpty(
         int groupID,
-        const std::unordered_map<int, GroupInfo>& groups
+        const std::unordered_map<int, GroupInfo>& groups,
+        const std::unordered_set<int>& remappedGroups
     ) {
+        if (isRemappedGroup(groupID, remappedGroups))
+            return false;
+
         return groupID == 0 || groups.find(groupID) == groups.end();
     }
 
     bool groupMatches(
         int groupID,
         ScanMode mode,
-        const std::unordered_map<int, GroupInfo>& groups
+        const std::unordered_map<int, GroupInfo>& groups,
+        const std::unordered_set<int>& remappedGroups
     ) {
-        if (mode == ScanMode::HighDetail)
-            return groupID > 0 && groupIsHighDetail(groupID, groups);
+        if (mode == ScanMode::HighDetail) {
+            return groupID > 0 &&
+                   groupIsHighDetail(groupID, groups, remappedGroups);
+        }
 
-        return groupIsEmpty(groupID, groups);
+        return groupIsEmpty(groupID, groups, remappedGroups);
     }
 
     bool hasStartPosName(StartPosObject* startPos) {
@@ -268,7 +288,10 @@ namespace {
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
-        // First pass: collect objects and build group membership.
+        // Any group ID involved in a Spawn remap is unsafe to classify.
+        std::unordered_set<int> remappedGroups;
+
+        // First pass: collect objects, group membership and Spawn remaps.
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object)
                 continue;
@@ -281,7 +304,6 @@ namespace {
 
             info.objectID = getIntProperty(properties, 1);
 
-            // Diagnostic output for Spawn Particle.
             if (info.objectID == 3608) {
                 log::warn(
                     "TRIGGER DEBUG ID {}: {}",
@@ -300,6 +322,21 @@ namespace {
 
             info.groups = getGroupIDs(properties);
 
+            // Collect both IDs from every Spawn remap.
+            if (info.objectID == 1268) {
+                auto spawnTrigger =
+                    static_cast<SpawnTriggerGameObject*>(object);
+
+                for (const auto& remap : spawnTrigger->m_remapObjects) {
+                    if (remap.m_groupID > 0)
+                        remappedGroups.insert(remap.m_groupID);
+
+                    if (remap.m_chance > 0)
+                        remappedGroups.insert(remap.m_chance);
+                }
+            }
+
+            // Build group membership.
             for (int groupID : info.groups) {
                 auto& group = groups[groupID];
                 group.objectCount++;
@@ -317,13 +354,14 @@ namespace {
         int selectedTriggers = 0;
         int skippedEIDTriggers = 0;
         int skippedRemappedSpawnTriggers = 0;
+        int skippedAffectedTriggers = 0;
 
         // Second pass: evaluate triggers.
         for (const auto& info : objects) {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Spawn triggers with remap entries are excluded.
+            // Spawn triggers with remap entries are not scanned themselves.
             if (info.objectID == 1268) {
                 auto spawnTrigger =
                     static_cast<SpawnTriggerGameObject*>(info.object);
@@ -350,31 +388,67 @@ namespace {
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
+            // Follow and Spawn Particle use two group IDs.
+            // If either ID is affected by remapping, skip the whole trigger.
+            if (
+                info.objectID == 1347 ||
+                info.objectID == 3608
+            ) {
+                if (
+                    isRemappedGroup(info.targetGroup, remappedGroups) ||
+                    isRemappedGroup(info.secondaryGroup, remappedGroups)
+                ) {
+                    skippedAffectedTriggers++;
+                    continue;
+                }
+            }
+            else {
+                // All other triggers use only Target Group ID.
+                if (isRemappedGroup(info.targetGroup, remappedGroups)) {
+                    skippedAffectedTriggers++;
+                    continue;
+                }
+            }
+
             bool matches = false;
 
-            // Follow and Spawn Particle use two group IDs.
             if (
                 info.objectID == 1347 ||
                 info.objectID == 3608
             ) {
                 if (mode == ScanMode::EmptyGroups) {
                     matches =
-                        groupIsEmpty(info.targetGroup, groups) ||
-                        groupIsEmpty(info.secondaryGroup, groups);
+                        groupIsEmpty(
+                            info.targetGroup,
+                            groups,
+                            remappedGroups
+                        ) ||
+                        groupIsEmpty(
+                            info.secondaryGroup,
+                            groups,
+                            remappedGroups
+                        );
                 }
                 else {
                     matches =
-                        groupIsHighDetail(info.targetGroup, groups) ||
-                        groupIsHighDetail(info.secondaryGroup, groups);
+                        groupIsHighDetail(
+                            info.targetGroup,
+                            groups,
+                            remappedGroups
+                        ) ||
+                        groupIsHighDetail(
+                            info.secondaryGroup,
+                            groups,
+                            remappedGroups
+                        );
                 }
             }
             else {
-                // All other supported triggers check only Target Group ID.
-                // Includes Spawn triggers without remap entries.
                 matches = groupMatches(
                     info.targetGroup,
                     mode,
-                    groups
+                    groups,
+                    remappedGroups
                 );
             }
 
@@ -393,14 +467,18 @@ namespace {
         editor->m_editorUI->updateSpecialUIElements();
 
         log::info(
-            "{}: checked {} triggers, selected {}, skipped {} Edit Area EID triggers and {} remapped Spawn triggers.",
+            "{}: checked {}, selected {}, skipped {} Edit Area EID triggers, "
+            "{} remapped Spawn triggers, {} triggers affected by remapping. "
+            "{} group IDs were marked unsafe.",
             mode == ScanMode::HighDetail
                 ? "HD Trigger Finder"
                 : "Empty Group Finder",
             checkedTriggers,
             selectedTriggers,
             skippedEIDTriggers,
-            skippedRemappedSpawnTriggers
+            skippedRemappedSpawnTriggers,
+            skippedAffectedTriggers,
+            remappedGroups.size()
         );
     }
 
