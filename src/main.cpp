@@ -474,7 +474,7 @@ class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
 
         enableUnlimitedObjectLimit(this);
     }
-}
+}; // Fixed: the class definition must end with a semicolon.
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
