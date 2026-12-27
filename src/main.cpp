@@ -1,3 +1,4 @@
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
@@ -31,6 +32,7 @@ namespace {
         int secondaryGroup = 0;
         bool highDetail = false;
         bool pulseTargetsGroup = false;
+        bool useEID = false;
         std::vector<int> groups;
     };
 
@@ -56,8 +58,21 @@ namespace {
         3608, // Spawn Particle
         3609, // Instant Collision
         1611, // Count
-        1811  // Instant Count
+        1811, // Instant Count
+
+        3011, // Edit Area Move
+        3012, // Edit Area Fade
+        3013, // Edit Area Rotate
+        3014, // Edit Area Tint
+        3015  // Edit Area Scale
     };
+
+    // Edit Area serialized property key.
+    constexpr int USE_EID_PROPERTY = 255;
+
+    bool isEditAreaTrigger(int id) {
+        return id >= 3011 && id <= 3015;
+    }
 
     void enableUnlimitedObjectLimit(LevelEditorLayer* editor) {
         if (!editor || !editor->m_level)
@@ -265,7 +280,7 @@ namespace {
 
             info.objectID = getIntProperty(properties, 1);
 
-            // Diagnostic output using the serialized object ID.
+            // Diagnostic output for Spawn Particle and Instant Collision.
             if (info.objectID == 3608 || info.objectID == 3609) {
                 log::warn(
                     "TRIGGER DEBUG ID {}: {}",
@@ -278,6 +293,11 @@ namespace {
             info.secondaryGroup = getIntProperty(properties, 71);
             info.highDetail = getIntProperty(properties, 103) != 0;
             info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
+
+            // Edit Area triggers use property 255 for Use EID.
+            info.useEID =
+                getIntProperty(properties, USE_EID_PROPERTY) != 0;
+
             info.groups = getGroupIDs(properties);
 
             for (int groupID : info.groups) {
@@ -295,11 +315,18 @@ namespace {
 
         int checkedTriggers = 0;
         int selectedTriggers = 0;
+        int skippedEIDTriggers = 0;
 
         // Second pass: evaluate triggers.
         for (const auto& info : objects) {
             if (!isSupportedTrigger(info.objectID))
                 continue;
+
+            // Completely ignore Edit Area triggers using EID.
+            if (isEditAreaTrigger(info.objectID) && info.useEID) {
+                skippedEIDTriggers++;
+                continue;
+            }
 
             // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
@@ -332,7 +359,8 @@ namespace {
             }
             else {
                 // All other supported triggers check only Target Group ID.
-                // Includes Count, Instant Count, Rotate and Follow Player Y.
+                // Includes Count, Instant Count, Rotate, Follow Player Y,
+                // and Edit Area triggers with Use EID disabled.
                 matches = groupMatches(
                     info.targetGroup,
                     mode,
@@ -355,12 +383,13 @@ namespace {
         editor->m_editorUI->updateSpecialUIElements();
 
         log::info(
-            "{}: checked {} triggers, selected {}.",
+            "{}: checked {} triggers, selected {}, skipped {} Edit Area EID triggers.",
             mode == ScanMode::HighDetail
                 ? "HD Trigger Finder"
                 : "Empty Group Finder",
             checkedTriggers,
-            selectedTriggers
+            selectedTriggers,
+            skippedEIDTriggers
         );
     }
 
