@@ -1,16 +1,16 @@
-# HD Trigger Finder
+# Trigger cleanup and startpos setup
 
 An editor utility for **Geometry Dash 2.2091**, **Geode 6.2.0**, and **Android ARM64**.
 
-HD Trigger Finder adds three buttons to the editor pause menu:
+This mod adds three buttons to the editor pause menu:
 
-- **HD Triggers** selects supported triggers whose relevant target group(s) contain only High Detail objects. Triggers already marked High Detail are skipped.
-- **Empty Triggers** selects supported triggers whose relevant target group(s) are empty. Group ID `0` and groups with no assigned objects count as empty.
-- **Set Startpos** enables the Inactive and Online options on every Start Position, assigns its percentage as a name if it does not already have one, and selects Start Positions that were changed. Percentage names are not assigned in Platformer levels.
+- **High Detail Triggers** selects supported triggers whose relevant target group(s) contain only High Detail objects, so that you can enable High Detail on the triggers too. Triggers already marked High Detail are skipped.
+- **Empty Triggers** selects supported triggers whose relevant target group(s) are empty, so you can delete them. Group ID `0` and groups with no assigned objects count as empty.
+- **Set Startpos** enables the Inactive and Online options on every Start Position, assigns its percentage as a name if it does not already have one, and selects Start Positions that were changed. Names are not assigned in Platformer levels.
 
-The scans are manual and run only when their pause-menu buttons are pressed.
+The scans are run only when their pause-menu buttons are pressed.
 
-The mod also enables both the high-object and unlimited-object flags when a level editor is initialized, and reapplies them after the game's level save-info update.
+The mod also enables the unlimited object limit for every editor level regardless of object count, and reapplies them after the game's level save-info update.
 
 ## Supported triggers
 
@@ -46,8 +46,6 @@ The mod also enables both the high-object and unlimited-object flags when a leve
 Pulse triggers targeting channels are ignored. Follow and Spawn Particle use either of their two relevant group IDs: an empty group is sufficient for the Empty Triggers scan, and a High Detail group is sufficient for the HD Triggers scan.
 
 Edit Area triggers are completely ignored when their serialized **Use EID** property is enabled.
-
-Instant Collision is not supported.
 
 ## Serialized object properties
 
