@@ -62,7 +62,6 @@ namespace {
         1611, // Count
         1811, // Instant Count
         1268, // Spawn (only without remaps)
-
         3011, // Edit Area Move
         3012, // Edit Area Fade
         3013, // Edit Area Rotate
@@ -218,9 +217,23 @@ namespace {
         return groupIsEmpty(groupID, groups, remappedGroups);
     }
 
-    // Instant Collision has two independent target groups.
-    // A zero/unset ID is ignored if the other ID is configured.
-    // If both IDs are zero/unset, it still matches Empty Groups.
+    // Instant Collision is evaluated as a pair of possible outcomes.
+    //
+    // Both outcomes must be either:
+    // - High Detail
+    // - Empty / ID 0
+    //
+    // If either outcome targets a normal group, ignore the trigger.
+    //
+    // HD scan:
+    //   HD + HD       = HD
+    //   HD + Empty    = HD
+    //   Empty + Empty = not HD
+    //   Anything + Normal = ignore
+    //
+    // Empty scan:
+    //   Empty + Empty = Empty
+    //   Anything + Normal = ignore
     bool instantCollisionMatches(
         int trueID,
         int falseID,
@@ -228,28 +241,35 @@ namespace {
         const std::unordered_map<int, GroupInfo>& groups,
         const std::unordered_set<int>& remappedGroups
     ) {
+        bool trueIsHD =
+            trueID > 0 &&
+            groupIsHighDetail(trueID, groups, remappedGroups);
+
+        bool falseIsHD =
+            falseID > 0 &&
+            groupIsHighDetail(falseID, groups, remappedGroups);
+
+        bool trueIsEmpty =
+            groupIsEmpty(trueID, groups, remappedGroups);
+
+        bool falseIsEmpty =
+            groupIsEmpty(falseID, groups, remappedGroups);
+
+        // A normal group is neither HD nor empty.
+        // If either outcome is normal, ignore the trigger.
+        bool trueIsValid = trueIsHD || trueIsEmpty;
+        bool falseIsValid = falseIsHD || falseIsEmpty;
+
+        if (!trueIsValid || !falseIsValid)
+            return false;
+
         if (mode == ScanMode::HighDetail) {
-            return (
-                trueID > 0 &&
-                groupIsHighDetail(trueID, groups, remappedGroups)
-            ) || (
-                falseID > 0 &&
-                groupIsHighDetail(falseID, groups, remappedGroups)
-            );
+            // At least one outcome must be HD.
+            return trueIsHD || falseIsHD;
         }
 
-        // Both options are unset or zero: select the trigger.
-        if (trueID <= 0 && falseID <= 0)
-            return true;
-
-        // Only evaluate IDs that are actually configured.
-        return (
-            trueID > 0 &&
-            groupIsEmpty(trueID, groups, remappedGroups)
-        ) || (
-            falseID > 0 &&
-            groupIsEmpty(falseID, groups, remappedGroups)
-        );
+        // Both outcomes must be empty.
+        return trueIsEmpty && falseIsEmpty;
     }
 
     bool hasStartPosName(StartPosObject* startPos) {
@@ -337,14 +357,6 @@ namespace {
             auto properties = parseObjectProperties(saveString);
 
             info.objectID = getIntProperty(properties, 1);
-
-            if (info.objectID == 3608) {
-                log::warn(
-                    "TRIGGER DEBUG ID {}: {}",
-                    info.objectID,
-                    saveString
-                );
-            }
 
             info.targetGroup = getIntProperty(properties, 51);
             info.secondaryGroup = getIntProperty(properties, 71);
@@ -448,7 +460,7 @@ namespace {
             bool matches = false;
 
             if (info.objectID == 3609) {
-                // Instant Collision: True ID (51) OR False ID (71).
+                // Instant Collision: evaluate both possible outcomes together.
                 matches = instantCollisionMatches(
                     info.targetGroup,
                     info.secondaryGroup,
