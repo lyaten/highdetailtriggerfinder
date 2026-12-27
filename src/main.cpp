@@ -53,8 +53,8 @@ namespace {
         3613, // UI
         3615, // Time Event
         3662, // Link Visible
-        1813, // Spawn Particle
-        1816, // Instant Collision
+        3608, // Spawn Particle
+        3609, // Instant Collision
         1611, // Count
         1811  // Instant Count
     };
@@ -266,7 +266,7 @@ namespace {
             info.objectID = getIntProperty(properties, 1);
 
             // Diagnostic output using the serialized object ID.
-            if (info.objectID == 1813 || info.objectID == 1816) {
+            if (info.objectID == 3608 || info.objectID == 3609) {
                 log::warn(
                     "TRIGGER DEBUG ID {}: {}",
                     info.objectID,
@@ -316,8 +316,8 @@ namespace {
             // Follow, Spawn Particle and Instant Collision.
             if (
                 info.objectID == 1347 ||
-                info.objectID == 1813 ||
-                info.objectID == 1816
+                info.objectID == 3608 ||
+                info.objectID == 3609
             ) {
                 if (mode == ScanMode::EmptyGroups) {
                     matches =
