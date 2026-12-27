@@ -36,30 +36,9 @@ namespace {
     };
 
     const std::vector<int> SUPPORTED_TRIGGERS = {
-        901,  // Move
-        1007, // Alpha
-        1049, // Toggle
-        1346, // Rotate
-        1585, // Animate
-        1595, // Touch
-        1006, // Pulse
-        1616, // Stop
-        1814, // Follow Player Y
-        3618, // Reset
-        1812, // On Death
-        1347, // Follow
-
-        2067, // Scale
-        1815, // Collision
-        3604, // Event
-        3613, // UI
-        3615, // Time Event
-        3662, // Link Visible
-
-        1813, // Spawn Particle
-        1816, // Instant Collision
-        1611, // Count
-        1811  // Instant Count
+        901, 1007, 1049, 1346, 1585, 1595, 1006,
+        1616, 1814, 3618, 1812, 1347, 2067, 1815,
+        3604, 3613, 3615, 3662, 1813, 1816, 1611, 1811
     };
 
     void enableUnlimitedObjectLimit(LevelEditorLayer* editor) {
@@ -71,12 +50,11 @@ namespace {
     }
 
     bool isSupportedTrigger(int id) {
-        for (int trigger : SUPPORTED_TRIGGERS) {
-            if (trigger == id)
-                return true;
-        }
-
-        return false;
+        return std::find(
+            SUPPORTED_TRIGGERS.begin(),
+            SUPPORTED_TRIGGERS.end(),
+            id
+        ) != SUPPORTED_TRIGGERS.end();
     }
 
     bool parseInt(const std::string& value, int& result) {
@@ -244,13 +222,7 @@ namespace {
             }
         }
 
-        if (percent < 0.f)
-            percent = 0.f;
-
-        if (percent > 100.f)
-            percent = 100.f;
-
-        return percent;
+        return std::clamp(percent, 0.f, 100.f);
     }
 
     void runScan(LevelEditorLayer* editor, ScanMode mode) {
@@ -258,18 +230,10 @@ namespace {
             log::warn("Trigger Finder: editor is not ready.");
             return;
         }
-        if (info.objectID == 1813 || info.objectID == 1816) {
-    log::info(
-        "Trigger {}: {}",
-        info.objectID,
-        saveString
-    );
-        }
 
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
-        // Build group membership information.
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object)
                 continue;
@@ -278,18 +242,22 @@ namespace {
             info.object = object;
 
             auto saveString = object->getSaveString(editor);
+
+            // Diagnostic output for the two problematic trigger types.
+            if (object->m_objectID == 1813 ||
+                object->m_objectID == 1816) {
+                log::info(
+                    "Trigger Finder DEBUG - Object ID {}: {}",
+                    object->m_objectID,
+                    saveString
+                );
+            }
+
             auto properties = parseObjectProperties(saveString);
 
             info.objectID = getIntProperty(properties, 1);
             info.targetGroup = getIntProperty(properties, 51);
-
-            // Key 71:
-            // Rotate = Center Group ID
-            // Follow = Follow Group ID
-            // Spawn Particle = Position Group
-            // Instant Collision = False ID
             info.secondaryGroup = getIntProperty(properties, 71);
-
             info.highDetail = getIntProperty(properties, 103) != 0;
             info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
             info.groups = getGroupIDs(properties);
@@ -314,30 +282,19 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
             checkedTriggers++;
 
-            // Already-HD triggers are not useful HD results.
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
             bool matches = false;
 
-            // Follow, Spawn Particle and Instant Collision
-            // each have two relevant group IDs.
-            if (
-                info.objectID == 1347 ||
+            if (info.objectID == 1347 ||
                 info.objectID == 1813 ||
-                info.objectID == 1816
-            ) {
-                // Empty Groups:
-                // Either group being empty is sufficient.
-                //
-                // High Detail:
-                // Either group being entirely HD is sufficient.
+                info.objectID == 1816) {
 
                 if (mode == ScanMode::EmptyGroups) {
                     matches =
@@ -351,14 +308,6 @@ namespace {
                 }
             }
             else {
-                // All other supported triggers only check
-                // their Target Group ID (property 51).
-                //
-                // This includes Count and Instant Count.
-                // Their Item ID is not a group ID.
-                //
-                // Rotate continues to ignore Center Group ID.
-                // Follow Player Y also only checks Target Group ID.
                 matches = groupMatches(
                     info.targetGroup,
                     mode,
@@ -372,7 +321,6 @@ namespace {
             }
         }
 
-        // Replace the current editor selection.
         editor->m_editorUI->deselectAll();
 
         if (selectedTriggers > 0)
@@ -381,20 +329,14 @@ namespace {
         editor->m_editorUI->updateButtons();
         editor->m_editorUI->updateSpecialUIElements();
 
-        if (mode == ScanMode::HighDetail) {
-            log::info(
-                "HD Trigger Finder: checked {} triggers, selected {}.",
-                checkedTriggers,
-                selectedTriggers
-            );
-        }
-        else {
-            log::info(
-                "Empty Group Finder: checked {} triggers, selected {}.",
-                checkedTriggers,
-                selectedTriggers
-            );
-        }
+        log::info(
+            "{}: checked {} triggers, selected {}.",
+            mode == ScanMode::HighDetail
+                ? "HD Trigger Finder"
+                : "Empty Group Finder",
+            checkedTriggers,
+            selectedTriggers
+        );
     }
 
     void setStartPositions(LevelEditorLayer* editor) {
@@ -426,28 +368,25 @@ namespace {
             auto settings = startPos->m_startSettings;
             bool wasChanged = false;
 
-            // Enable Inactive.
             if (!settings->m_disableStartPos) {
                 settings->m_disableStartPos = true;
                 wasChanged = true;
             }
 
-            // Enable Online.
             if (!settings->m_online) {
                 settings->m_online = true;
                 wasChanged = true;
             }
 
-            // Do not assign percentage names in Platformer levels.
             if (!isPlatformer && !hasStartPosName(startPos)) {
                 int percent = static_cast<int>(
                     std::floor(getStartPosPercent(editor, startPos))
                 );
 
-                std::string name = fmt::format("{}%", percent);
-
                 settings->m_startPosName =
-                    utils::base64::encode(name);
+                    utils::base64::encode(
+                        fmt::format("{}%", percent)
+                    );
 
                 wasChanged = true;
                 named++;
@@ -476,20 +415,17 @@ namespace {
     }
 }
 
-// Automatically enable unlimited object limits when a level opens.
 class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
     bool init(GJGameLevel* level, bool noUI) {
         if (!LevelEditorLayer::init(level, noUI))
             return false;
 
         enableUnlimitedObjectLimit(this);
-
         return true;
     }
 
     void updateLevelSaveInfo() {
         LevelEditorLayer::updateLevelSaveInfo();
-
         enableUnlimitedObjectLimit(this);
     }
 };
@@ -502,12 +438,10 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
         auto winSize = CCDirector::sharedDirector()->getWinSize();
 
         auto menu = CCMenu::create();
-
         menu->setPosition({
             110.f,
             winSize.height * 0.5f
         });
-
         menu->setID("trigger-finder-menu");
 
         auto makeButton = [this](const char* label, SEL_MenuHandler callback) {
