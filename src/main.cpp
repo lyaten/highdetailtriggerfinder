@@ -258,6 +258,13 @@ namespace {
             log::warn("Trigger Finder: editor is not ready.");
             return;
         }
+        if (info.objectID == 1813 || info.objectID == 1816) {
+    log::info(
+        "Trigger {}: {}",
+        info.objectID,
+        saveString
+    );
+        }
 
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
