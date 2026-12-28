@@ -1,9 +1,11 @@
+
 #include <Geode/Geode.hpp>
 #include <Geode/binding/SpawnTriggerGameObject.hpp>
 #include <Geode/binding/ChanceObject.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/utils/base64.hpp>
+
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -38,6 +40,14 @@ namespace {
         std::vector<int> groups;
     };
 
+    struct StartPosInfo {
+        StartPosObject* object = nullptr;
+        float percent = 0.f;
+        float rawProgress = -1.f;
+        int targetOrder = 0;
+        int targetChannel = 0;
+    };
+
     const std::vector<int> SUPPORTED_TRIGGERS = {
         901,  // Move
         1007, // Alpha
@@ -62,6 +72,7 @@ namespace {
         1611, // Count
         1811, // Instant Count
         1268, // Spawn (only without remaps)
+
         3011, // Edit Area Move
         3012, // Edit Area Fade
         3013, // Edit Area Rotate
@@ -218,22 +229,8 @@ namespace {
     }
 
     // Instant Collision is evaluated as a pair of possible outcomes.
-    //
-    // Both outcomes must be either:
-    // - High Detail
-    // - Empty / ID 0
-    //
+    // Both outcomes must be either HD or empty.
     // If either outcome targets a normal group, ignore the trigger.
-    //
-    // HD scan:
-    //   HD + HD       = HD
-    //   HD + Empty    = HD
-    //   Empty + Empty = not HD
-    //   Anything + Normal = ignore
-    //
-    // Empty scan:
-    //   Empty + Empty = Empty
-    //   Anything + Normal = ignore
     bool instantCollisionMatches(
         int trueID,
         int falseID,
@@ -255,20 +252,15 @@ namespace {
         bool falseIsEmpty =
             groupIsEmpty(falseID, groups, remappedGroups);
 
-        // A normal group is neither HD nor empty.
-        // If either outcome is normal, ignore the trigger.
         bool trueIsValid = trueIsHD || trueIsEmpty;
         bool falseIsValid = falseIsHD || falseIsEmpty;
 
         if (!trueIsValid || !falseIsValid)
             return false;
 
-        if (mode == ScanMode::HighDetail) {
-            // At least one outcome must be HD.
+        if (mode == ScanMode::HighDetail)
             return trueIsHD || falseIsHD;
-        }
 
-        // Both outcomes must be empty.
         return trueIsEmpty && falseIsEmpty;
     }
 
@@ -287,10 +279,17 @@ namespace {
         return !name.empty();
     }
 
+    // Calculates a Start Position's percentage.
+    // rawProgress is populated with the direct timeForPos() result
+    // for time-based levels. It remains -1 for ordinary levels.
     float getStartPosPercent(
         LevelEditorLayer* editor,
-        StartPosObject* startPos
+        StartPosObject* startPos,
+        float* rawProgress = nullptr
     ) {
+        if (rawProgress)
+            *rawProgress = -1.f;
+
         if (!editor || !editor->m_level || !startPos)
             return 0.f;
 
@@ -309,6 +308,9 @@ namespace {
                 false,
                 0
             );
+
+            if (rawProgress)
+                *rawProgress = progress;
 
             float totalProgress =
                 2.f * static_cast<float>(editor->m_level->m_timestamp);
@@ -342,7 +344,6 @@ namespace {
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
 
-        // Any group ID involved in a Spawn remap is unsafe to classify.
         std::unordered_set<int> remappedGroups;
 
         // First pass: collect objects, group membership and Spawn remaps.
@@ -357,7 +358,6 @@ namespace {
             auto properties = parseObjectProperties(saveString);
 
             info.objectID = getIntProperty(properties, 1);
-
             info.targetGroup = getIntProperty(properties, 51);
             info.secondaryGroup = getIntProperty(properties, 71);
             info.highDetail = getIntProperty(properties, 103) != 0;
@@ -450,7 +450,6 @@ namespace {
                 }
             }
             else {
-                // All other triggers use only Target Group ID.
                 if (isRemappedGroup(info.targetGroup, remappedGroups)) {
                     skippedAffectedTriggers++;
                     continue;
@@ -460,7 +459,6 @@ namespace {
             bool matches = false;
 
             if (info.objectID == 3609) {
-                // Instant Collision: evaluate both possible outcomes together.
                 matches = instantCollisionMatches(
                     info.targetGroup,
                     info.secondaryGroup,
@@ -547,9 +545,20 @@ namespace {
         }
 
         bool isPlatformer = editor->m_levelSettings->m_platformerMode;
+        bool isTimeBased = editor->m_level->m_timestamp > 0;
+        int levelTimestamp = editor->m_level->m_timestamp;
+
+        log::info(
+            "Set Startpos diagnostics: platformer={}, timeBased={}, timestamp={}.",
+            isPlatformer,
+            isTimeBased,
+            levelTimestamp
+        );
 
         // Gather all Start Positions and calculate their percentages first.
-        std::vector<std::pair<StartPosObject*, float>> startPositions;
+        std::vector<StartPosInfo> startPositions;
+
+        int startPosIndex = 0;
 
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object || object->m_objectID != 31)
@@ -560,12 +569,41 @@ namespace {
             if (!startPos->m_startSettings)
                 continue;
 
-            float percent = 0.f;
+            auto settings = startPos->m_startSettings;
 
-            if (!isPlatformer)
-                percent = getStartPosPercent(editor, startPos);
+            StartPosInfo info;
+            info.object = startPos;
+            info.targetOrder = settings->m_targetOrder;
+            info.targetChannel = settings->m_targetChannel;
 
-            startPositions.emplace_back(startPos, percent);
+            info.percent = 0.f;
+
+            if (!isPlatformer) {
+                info.percent = getStartPosPercent(
+                    editor,
+                    startPos,
+                    &info.rawProgress
+                );
+            }
+
+            startPosIndex++;
+
+            // Detailed diagnostic output for each Start Position.
+            log::info(
+                "Startpos #{}: position=({}, {}), targetOrder={}, "
+                "targetChannel={}, timestamp={}, rawProgress={}, "
+                "calculatedPercent={}%.",
+                startPosIndex,
+                startPos->getPositionX(),
+                startPos->getPositionY(),
+                info.targetOrder,
+                info.targetChannel,
+                levelTimestamp,
+                isTimeBased ? info.rawProgress : -1.f,
+                info.percent
+            );
+
+            startPositions.push_back(info);
         }
 
         // Detect suspicious time-based results.
@@ -575,7 +613,7 @@ namespace {
             bool allAtEndpoints = true;
 
             for (const auto& entry : startPositions) {
-                float percent = entry.second;
+                float percent = entry.percent;
 
                 bool isAtZero = percent <= 0.5f;
                 bool isAtHundred = percent >= 99.5f;
@@ -591,8 +629,8 @@ namespace {
 
         if (invalidPercentages) {
             log::warn(
-                "Set Startpos: percentage calculation returned only 0%%/100%% values. "
-                "Skipping all new percentage names to avoid incorrect names."
+                "Set Startpos: percentage calculation returned only "
+                "0%%/100%% values. Skipping all new percentage names."
             );
         }
 
@@ -604,8 +642,8 @@ namespace {
         int skippedNames = 0;
 
         for (const auto& entry : startPositions) {
-            auto startPos = entry.first;
-            float percentValue = entry.second;
+            auto startPos = entry.object;
+            float percentValue = entry.percent;
 
             checked++;
 
