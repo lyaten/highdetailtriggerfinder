@@ -3,8 +3,8 @@
     "gd": {
         "android": "2.2091"
     },
-    "id": "lyaten.hdtriggerfinder",
-    "name": "HD Trigger Finder",
+    "id": "lyaten.myutils",
+    "name": "Lyaten's Utils",
     "version": "1.0.0",
     "developer": "lyaten",
     "description": "Find High Detail and empty-group triggers, manage Start Positions, and enable unlimited editor object limits.",
