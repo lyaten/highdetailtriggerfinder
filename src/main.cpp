@@ -1,11 +1,9 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/binding/SpawnTriggerGameObject.hpp>
 #include <Geode/binding/ChanceObject.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/utils/base64.hpp>
-
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -37,6 +35,8 @@ namespace {
         bool highDetail = false;
         bool pulseTargetsGroup = false;
         bool useEID = false;
+        bool retargetUsesSpecialFollow = false;
+        bool retargetUsesControlID = false;
         std::vector<int> groups;
     };
 
@@ -61,9 +61,11 @@ namespace {
         3662, // Link Visible
         3608, // Spawn Particle
         3609, // Instant Collision
+        3661, // Re-Target Advanced Follow
         1611, // Count
         1811, // Instant Count
         1268, // Spawn (only without remaps)
+
         3011, // Edit Area Move
         3012, // Edit Area Fade
         3013, // Edit Area Rotate
@@ -72,6 +74,12 @@ namespace {
     };
 
     constexpr int USE_EID_PROPERTY = 255;
+
+    // Re-Target Advanced Follow properties.
+    constexpr int RETARGET_P1_PROPERTY = 138;
+    constexpr int RETARGET_P2_PROPERTY = 200;
+    constexpr int RETARGET_C_PROPERTY = 201;
+    constexpr int RETARGET_CONTROL_ID_PROPERTY = 535;
 
     bool isEditAreaTrigger(int id) {
         return id >= 3011 && id <= 3015;
@@ -279,10 +287,6 @@ namespace {
         if (!editor || !editor->m_level || !startPos)
             return 0.f;
 
-        // IMPORTANT:
-        // Use order 0 and channel 0 for the Start Position too.
-        // Using the Start Position's targetOrder/targetChannel here
-        // would make its progress inconsistent with the level endpoint.
         float progress = editor->timeForPos(
             startPos->getPosition(),
             0,
@@ -333,12 +337,10 @@ namespace {
         if (!editor || !editor->m_level || !startPos)
             return 0.f;
 
-        // Time-based levels.
         if (editor->m_level->m_timestamp > 0) {
             return getTimeBasedStartPosPercent(editor, startPos);
         }
 
-        // Ordinary horizontal levels.
         auto director = CCDirector::sharedDirector();
 
         float levelEndX = std::max(
@@ -384,6 +386,18 @@ namespace {
             info.useEID =
                 getIntProperty(properties, USE_EID_PROPERTY) != 0;
 
+            // Re-Target Advanced Follow special options.
+            info.retargetUsesSpecialFollow =
+                getIntProperty(properties, RETARGET_P1_PROPERTY) != 0 ||
+                getIntProperty(properties, RETARGET_P2_PROPERTY) != 0 ||
+                getIntProperty(properties, RETARGET_C_PROPERTY) != 0;
+
+            info.retargetUsesControlID =
+                getIntProperty(
+                    properties,
+                    RETARGET_CONTROL_ID_PROPERTY
+                ) != 0;
+
             info.groups = getGroupIDs(properties);
 
             // Collect both IDs from every Spawn remap.
@@ -417,6 +431,7 @@ namespace {
         int checkedTriggers = 0;
         int selectedTriggers = 0;
         int skippedEIDTriggers = 0;
+        int skippedRetargetControlID = 0;
         int skippedRemappedSpawnTriggers = 0;
         int skippedAffectedTriggers = 0;
 
@@ -442,6 +457,16 @@ namespace {
                 continue;
             }
 
+            // Completely ignore Re-Target Advanced Follow when
+            // Target ControlID is enabled.
+            if (
+                info.objectID == 3661 &&
+                info.retargetUsesControlID
+            ) {
+                skippedRetargetControlID++;
+                continue;
+            }
+
             // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
@@ -452,13 +477,23 @@ namespace {
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
-            // Follow, Spawn Particle and Instant Collision use two IDs.
-            // If either ID is affected by remapping, skip the whole trigger.
-            if (
+            // Determine which IDs are relevant for remapping checks.
+            //
+            // Follow / Spawn Particle / Instant Collision:
+            // both IDs are relevant.
+            //
+            // Re-Target Advanced Follow:
+            // if P1/P2/C is active, only Target GID is relevant.
+            bool usesTwoGroups =
                 info.objectID == 1347 ||
                 info.objectID == 3608 ||
-                info.objectID == 3609
-            ) {
+                info.objectID == 3609 ||
+                (
+                    info.objectID == 3661 &&
+                    !info.retargetUsesSpecialFollow
+                );
+
+            if (usesTwoGroups) {
                 if (
                     isRemappedGroup(info.targetGroup, remappedGroups) ||
                     isRemappedGroup(info.secondaryGroup, remappedGroups)
@@ -484,6 +519,35 @@ namespace {
                     groups,
                     remappedGroups
                 );
+            }
+            else if (info.objectID == 3661) {
+                if (info.retargetUsesSpecialFollow) {
+                    // P1/P2/C supplies the Follow target.
+                    // Only Target GID is relevant.
+                    matches = groupMatches(
+                        info.targetGroup,
+                        mode,
+                        groups,
+                        remappedGroups
+                    );
+                }
+                else {
+                    // No special Follow target selected.
+                    // Either Target GID or Follow GID can qualify.
+                    matches =
+                        groupMatches(
+                            info.targetGroup,
+                            mode,
+                            groups,
+                            remappedGroups
+                        ) ||
+                        groupMatches(
+                            info.secondaryGroup,
+                            mode,
+                            groups,
+                            remappedGroups
+                        );
+                }
             }
             else if (
                 info.objectID == 1347 ||
@@ -541,6 +605,7 @@ namespace {
 
         log::info(
             "{}: checked {}, selected {}, skipped {} Edit Area EID triggers, "
+            "{} Re-Target AdvFollow Target ControlID triggers, "
             "{} remapped Spawn triggers, {} triggers affected by remapping. "
             "{} group IDs were marked unsafe.",
             mode == ScanMode::HighDetail
@@ -549,6 +614,7 @@ namespace {
             checkedTriggers,
             selectedTriggers,
             skippedEIDTriggers,
+            skippedRetargetControlID,
             skippedRemappedSpawnTriggers,
             skippedAffectedTriggers,
             remappedGroups.size()
