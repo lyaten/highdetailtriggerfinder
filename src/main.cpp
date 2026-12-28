@@ -64,7 +64,6 @@ namespace {
         1611, // Count
         1811, // Instant Count
         1268, // Spawn (only without remaps)
-
         3011, // Edit Area Move
         3012, // Edit Area Fade
         3013, // Edit Area Rotate
@@ -220,7 +219,7 @@ namespace {
         return groupIsEmpty(groupID, groups, remappedGroups);
     }
 
-    // Instant Collision evaluates both possible outcomes together.
+    // Instant Collision evaluates both outcomes together.
     // Both IDs must be either HD or empty.
     // If either ID targets a normal group, ignore the trigger.
     bool instantCollisionMatches(
@@ -271,30 +270,27 @@ namespace {
         return !name.empty();
     }
 
-    // Calculate the time-based percentage using the same total-time
-    // calculation Geometry Dash uses in LevelEditorLayer::updateLevelSaveInfo.
+    // Calculate the time-based percentage using the same timeline
+    // and endpoint calculation used by Geometry Dash itself.
     float getTimeBasedStartPosPercent(
         LevelEditorLayer* editor,
         StartPosObject* startPos
     ) {
-        if (!editor || !editor->m_level || !startPos ||
-            !startPos->m_startSettings) {
+        if (!editor || !editor->m_level || !startPos)
             return 0.f;
-        }
 
-        auto settings = startPos->m_startSettings;
-
-        // Time progress at this Start Position.
+        // IMPORTANT:
+        // Use order 0 and channel 0 for the Start Position too.
+        // Using the Start Position's targetOrder/targetChannel here
+        // would make its progress inconsistent with the level endpoint.
         float progress = editor->timeForPos(
             startPos->getPosition(),
-            settings->m_targetOrder,
-            settings->m_targetChannel,
+            0,
+            0,
             false,
             0
         );
 
-        // Geometry Dash uses LastObjectX + 340 as the level endpoint
-        // when calculating the level's total time.
         float levelEndX = editor->getLastObjectX() + 340.f;
 
         float endProgress = editor->timeForPos(
@@ -305,8 +301,6 @@ namespace {
             0
         );
 
-        // Match the game's updateLevelSaveInfo calculation:
-        // max(timestamp / 240, timeForPos(level endpoint)).
         float timestampProgress =
             static_cast<float>(editor->m_level->m_timestamp) / 240.f;
 
@@ -369,7 +363,6 @@ namespace {
 
         std::vector<ObjectInfo> objects;
         std::unordered_map<int, GroupInfo> groups;
-
         std::unordered_set<int> remappedGroups;
 
         // First pass: collect objects, group membership and Spawn remaps.
@@ -384,12 +377,10 @@ namespace {
             auto properties = parseObjectProperties(saveString);
 
             info.objectID = getIntProperty(properties, 1);
-
             info.targetGroup = getIntProperty(properties, 51);
             info.secondaryGroup = getIntProperty(properties, 71);
             info.highDetail = getIntProperty(properties, 103) != 0;
             info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
-
             info.useEID =
                 getIntProperty(properties, USE_EID_PROPERTY) != 0;
 
