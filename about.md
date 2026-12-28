@@ -9,7 +9,7 @@ This mod adds three options to the editor pause menu:
 
 If a Spawn trigger has any spawn remaps in it, it gets skipped, and all group IDs written in any spawn trigger remaps don't qualify for the mod's functions.
 
-This mod also forces the object limit to always be unlimited, so the object limit popups can never bother you again.
+This mod also forces the object limit to always be unlimited, so the object limit popups never bother you again.
 
 ## Compatibility
 
