@@ -1,4 +1,4 @@
-name: Build HD Trigger Finder (Android64)
+name: Build Lyaten's Utils (Android64)
 
 on:
   workflow_dispatch:
@@ -19,5 +19,5 @@ jobs:
       - name: Upload .geode package
         uses: actions/upload-artifact@v4
         with:
-          name: HDTriggerFinder-Android64
+          name: LyatenUtils-Android64
           path: ${{ steps.build.outputs.build-output }}
