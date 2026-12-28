@@ -14,4 +14,6 @@ It provides tools to find High Detail and empty-group triggers, configure Start 
 
 - **HD Triggers** — selects supported triggers whose relevant target group(s) contain only High Detail objects.
 - **Empty Triggers** — selects supported triggers whose relevant target group(s) are empty.
+- **Re-Target Advanced Follow** — supports Target GID / Follow GID checks, P1/P2/C mode, and skips triggers with Target ControlID enabled.
+- **Instant Collision** — evaluates both True ID and False ID outcomes together, ignoring triggers with normal-group outcomes.
 - **Set Startpos** — enables Inactive and Online for Start Positions, adds percentage names when appropriate, and selects changed Start Positions.

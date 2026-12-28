@@ -28,6 +28,7 @@ The mod also enables the unlimited object limit for every editor level regardles
 | Reset | 3618 | Target Group ID |
 | On Death | 1812 | Target Group ID |
 | Follow | 1347 | Target Group ID or Follow Group ID |
+| Re-Target Advanced Follow | 3661 | Target Group ID or Follow Group ID; P1/P2/C options make only Target Group ID relevant; skipped when Target ControlID is enabled |
 | Scale | 2067 | Target Group ID |
 | Collision | 1815 | Target Group ID |
 | Event | 3604 | Target Group ID |
@@ -35,6 +36,7 @@ The mod also enables the unlimited object limit for every editor level regardles
 | Time Event | 3615 | Target Group ID |
 | Link Visible | 3662 | Target Group ID |
 | Spawn Particle | 3608 | Particle Group or Position Group |
+| Instant Collision | 3609 | True ID and False ID are evaluated together; normal-group outcomes cause the trigger to be ignored |
 | Count | 1611 | Target ID |
 | Instant Count | 1811 | Target ID |
 | Edit Area Move | 3011 | Target Group ID; skipped when Use EID is enabled |
@@ -43,7 +45,7 @@ The mod also enables the unlimited object limit for every editor level regardles
 | Edit Area Tint | 3014 | Target Group ID; skipped when Use EID is enabled |
 | Edit Area Scale | 3015 | Target Group ID; skipped when Use EID is enabled |
 
-Pulse triggers targeting channels are ignored. Follow and Spawn Particle use either of their two relevant group IDs: an empty group is sufficient for the Empty Triggers scan, and a High Detail group is sufficient for the HD Triggers scan.
+Pulse triggers targeting channels are ignored. Follow and Spawn Particle use either of their two relevant group IDs: an empty group is sufficient for the Empty Triggers scan, and a High Detail group is sufficient for the HD Triggers scan. Re-Target Advanced Follow follows the same either-group rule unless P1/P2/C is active, in which case only Target Group ID is checked. It is completely ignored when Target ControlID is enabled. Instant Collision requires both outcomes to be either High Detail or empty; if either outcome targets a normal group, it is ignored.
 
 Edit Area triggers are completely ignored when their serialized **Use EID** property is enabled.
 
@@ -60,6 +62,8 @@ The mod reads object data through `GameObject::getSaveString()`.
 | Secondary group (Follow / Spawn Particle) | `71` |
 | High Detail | `103` |
 | Edit Area Use EID | `255` |
+| Re-Target AdvFollow P1 / P2 / C | `138` / `200` / `201` |
+| Re-Target AdvFollow Target ControlID | `535` |
 
 ## Build
 
