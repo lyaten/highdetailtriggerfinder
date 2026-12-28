@@ -40,14 +40,6 @@ namespace {
         std::vector<int> groups;
     };
 
-    struct StartPosInfo {
-        StartPosObject* object = nullptr;
-        float percent = 0.f;
-        float rawProgress = -1.f;
-        int targetOrder = 0;
-        int targetChannel = 0;
-    };
-
     const std::vector<int> SUPPORTED_TRIGGERS = {
         901,  // Move
         1007, // Alpha
@@ -228,9 +220,9 @@ namespace {
         return groupIsEmpty(groupID, groups, remappedGroups);
     }
 
-    // Instant Collision is evaluated as a pair of possible outcomes.
-    // Both outcomes must be either HD or empty.
-    // If either outcome targets a normal group, ignore the trigger.
+    // Instant Collision evaluates both possible outcomes together.
+    // Both IDs must be either HD or empty.
+    // If either ID targets a normal group, ignore the trigger.
     bool instantCollisionMatches(
         int trueID,
         int falseID,
@@ -279,58 +271,92 @@ namespace {
         return !name.empty();
     }
 
-    // Calculates a Start Position's percentage.
-    // rawProgress is populated with the direct timeForPos() result
-    // for time-based levels. It remains -1 for ordinary levels.
+    // Calculate the time-based percentage using the same total-time
+    // calculation Geometry Dash uses in LevelEditorLayer::updateLevelSaveInfo.
+    float getTimeBasedStartPosPercent(
+        LevelEditorLayer* editor,
+        StartPosObject* startPos
+    ) {
+        if (!editor || !editor->m_level || !startPos ||
+            !startPos->m_startSettings) {
+            return 0.f;
+        }
+
+        auto settings = startPos->m_startSettings;
+
+        // Time progress at this Start Position.
+        float progress = editor->timeForPos(
+            startPos->getPosition(),
+            settings->m_targetOrder,
+            settings->m_targetChannel,
+            false,
+            0
+        );
+
+        // Geometry Dash uses LastObjectX + 340 as the level endpoint
+        // when calculating the level's total time.
+        float levelEndX = editor->getLastObjectX() + 340.f;
+
+        float endProgress = editor->timeForPos(
+            {levelEndX, 0.f},
+            0,
+            0,
+            false,
+            0
+        );
+
+        // Match the game's updateLevelSaveInfo calculation:
+        // max(timestamp / 240, timeForPos(level endpoint)).
+        float timestampProgress =
+            static_cast<float>(editor->m_level->m_timestamp) / 240.f;
+
+        float totalProgress = std::max(
+            timestampProgress,
+            endProgress
+        );
+
+        if (!std::isfinite(progress) ||
+            !std::isfinite(totalProgress) ||
+            totalProgress <= 0.f) {
+            log::warn(
+                "Set Startpos: invalid time progress. "
+                "Progress: {}, total: {}",
+                progress,
+                totalProgress
+            );
+            return 0.f;
+        }
+
+        float percent = (progress / totalProgress) * 100.f;
+
+        return std::clamp(percent, 0.f, 100.f);
+    }
+
     float getStartPosPercent(
         LevelEditorLayer* editor,
-        StartPosObject* startPos,
-        float* rawProgress = nullptr
+        StartPosObject* startPos
     ) {
-        if (rawProgress)
-            *rawProgress = -1.f;
-
         if (!editor || !editor->m_level || !startPos)
             return 0.f;
 
-        float percent = 0.f;
-
+        // Time-based levels.
         if (editor->m_level->m_timestamp > 0) {
-            auto settings = startPos->m_startSettings;
-
-            if (!settings)
-                return 0.f;
-
-            float progress = editor->timeForPos(
-                startPos->getPosition(),
-                settings->m_targetOrder,
-                settings->m_targetChannel,
-                false,
-                0
-            );
-
-            if (rawProgress)
-                *rawProgress = progress;
-
-            float totalProgress =
-                2.f * static_cast<float>(editor->m_level->m_timestamp);
-
-            if (totalProgress > 0.f)
-                percent = (progress / totalProgress) * 100.f;
+            return getTimeBasedStartPosPercent(editor, startPos);
         }
-        else {
-            auto director = CCDirector::sharedDirector();
 
-            float levelEndX = std::max(
-                director->getScreenRight() + 300.f,
-                editor->getLastObjectX() + 340.f
-            );
+        // Ordinary horizontal levels.
+        auto director = CCDirector::sharedDirector();
 
-            if (levelEndX > 0.f) {
-                percent =
-                    (startPos->getPositionX() / levelEndX) * 100.f;
-            }
-        }
+        float levelEndX = std::max(
+            director->getScreenRight() + 300.f,
+            editor->getLastObjectX() + 340.f
+        );
+
+        if (levelEndX <= 0.f)
+            return 0.f;
+
+        float percent =
+            (startPos->getPositionX() / levelEndX) * 100.f;
 
         return std::clamp(percent, 0.f, 100.f);
     }
@@ -358,6 +384,7 @@ namespace {
             auto properties = parseObjectProperties(saveString);
 
             info.objectID = getIntProperty(properties, 1);
+
             info.targetGroup = getIntProperty(properties, 51);
             info.secondaryGroup = getIntProperty(properties, 71);
             info.highDetail = getIntProperty(properties, 103) != 0;
@@ -545,20 +572,9 @@ namespace {
         }
 
         bool isPlatformer = editor->m_levelSettings->m_platformerMode;
-        bool isTimeBased = editor->m_level->m_timestamp > 0;
-        int levelTimestamp = editor->m_level->m_timestamp;
-
-        log::info(
-            "Set Startpos diagnostics: platformer={}, timeBased={}, timestamp={}.",
-            isPlatformer,
-            isTimeBased,
-            levelTimestamp
-        );
 
         // Gather all Start Positions and calculate their percentages first.
-        std::vector<StartPosInfo> startPositions;
-
-        int startPosIndex = 0;
+        std::vector<std::pair<StartPosObject*, float>> startPositions;
 
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
             if (!object || object->m_objectID != 31)
@@ -569,69 +585,12 @@ namespace {
             if (!startPos->m_startSettings)
                 continue;
 
-            auto settings = startPos->m_startSettings;
+            float percent = 0.f;
 
-            StartPosInfo info;
-            info.object = startPos;
-            info.targetOrder = settings->m_targetOrder;
-            info.targetChannel = settings->m_targetChannel;
+            if (!isPlatformer)
+                percent = getStartPosPercent(editor, startPos);
 
-            info.percent = 0.f;
-
-            if (!isPlatformer) {
-                info.percent = getStartPosPercent(
-                    editor,
-                    startPos,
-                    &info.rawProgress
-                );
-            }
-
-            startPosIndex++;
-
-            // Detailed diagnostic output for each Start Position.
-            log::info(
-                "Startpos #{}: position=({}, {}), targetOrder={}, "
-                "targetChannel={}, timestamp={}, rawProgress={}, "
-                "calculatedPercent={}%.",
-                startPosIndex,
-                startPos->getPositionX(),
-                startPos->getPositionY(),
-                info.targetOrder,
-                info.targetChannel,
-                levelTimestamp,
-                isTimeBased ? info.rawProgress : -1.f,
-                info.percent
-            );
-
-            startPositions.push_back(info);
-        }
-
-        // Detect suspicious time-based results.
-        bool invalidPercentages = false;
-
-        if (!isPlatformer && !startPositions.empty()) {
-            bool allAtEndpoints = true;
-
-            for (const auto& entry : startPositions) {
-                float percent = entry.percent;
-
-                bool isAtZero = percent <= 0.5f;
-                bool isAtHundred = percent >= 99.5f;
-
-                if (!isAtZero && !isAtHundred) {
-                    allAtEndpoints = false;
-                    break;
-                }
-            }
-
-            invalidPercentages = allAtEndpoints;
-        }
-
-        if (invalidPercentages) {
-            log::warn(
-                "Set Startpos: percentage calculation returned only "
-                "0%%/100%% values. Skipping all new percentage names."
-            );
+            startPositions.emplace_back(startPos, percent);
         }
 
         CCArray* selection = CCArray::create();
@@ -642,8 +601,8 @@ namespace {
         int skippedNames = 0;
 
         for (const auto& entry : startPositions) {
-            auto startPos = entry.object;
-            float percentValue = entry.percent;
+            auto startPos = entry.first;
+            float percentValue = entry.second;
 
             checked++;
 
@@ -664,7 +623,7 @@ namespace {
 
             // Do not assign percentage names in Platformer levels.
             if (!isPlatformer && !hasStartPosName(startPos)) {
-                if (invalidPercentages) {
+                if (!std::isfinite(percentValue)) {
                     skippedNames++;
                 }
                 else {
