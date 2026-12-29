@@ -6,13 +6,39 @@
     "id": "lyaten.myutils",
     "name": "Lyaten's Utils",
     "version": "1.0.0",
-    "developer": "lyaten",
-    "description": "Find High Detail and empty-group triggers, manage Start Positions, and enable unlimited editor object limits.",
-    "repository": "https://github.com/lyaten/highdetailtriggerfinder",
+    "developer": "Lyaten",
+    "description": "Some features and fixes",
+    "repository": "https://github.com/lyaten/lyaten-utils",
     "tags": [
         "editor",
-        "utility"
+        "utility",
+        "bugfix"
     ],
     "early-load": false,
-    "settings": {}
+    "settings": {
+    "hd-trigger-finder": {
+        "type": "bool",
+        "name": "High Detail Trigger Finder",
+        "description": "Adds a button to the editor pause menu that finds triggers targeting high-detail groups but aren't high-detail themselves.",
+        "default": true
+    },
+    "empty-trigger-finder": {
+        "type": "bool",
+        "name": "Empty Trigger Finder",
+        "description": "Adds a button to the editor pause menu that finds triggers targeting empty or unset groups.",
+        "default": true
+    },
+    "set-startpos": {
+        "type": "bool",
+        "name": "Set Startpos",
+        "description": "Adds a button to the editor pause menu that enables Inactive and Online on every Start Position, and sets their names to their %. Names aren't set in platformer nor are they changed if already set.",
+        "default": true
+    },
+    "unlimited-object-limit": {
+        "type": "bool",
+        "name": "Unlimited Object Limit",
+        "description": "Forces the object limit to always be unlimited for every editor level.",
+        "default": true
+    }
+    }
 }
