@@ -75,7 +75,6 @@ namespace {
 
     constexpr int USE_EID_PROPERTY = 255;
 
-    // Re-Target Advanced Follow properties.
     constexpr int RETARGET_P1_PROPERTY = 138;
     constexpr int RETARGET_P2_PROPERTY = 200;
     constexpr int RETARGET_C_PROPERTY = 201;
@@ -227,9 +226,6 @@ namespace {
         return groupIsEmpty(groupID, groups, remappedGroups);
     }
 
-    // Instant Collision evaluates both outcomes together.
-    // Both IDs must be either HD or empty.
-    // If either ID targets a normal group, ignore the trigger.
     bool instantCollisionMatches(
         int trueID,
         int falseID,
@@ -278,8 +274,6 @@ namespace {
         return !name.empty();
     }
 
-    // Calculate the time-based percentage using the same timeline
-    // and endpoint calculation used by Geometry Dash itself.
     float getTimeBasedStartPosPercent(
         LevelEditorLayer* editor,
         StartPosObject* startPos
@@ -357,6 +351,218 @@ namespace {
         return std::clamp(percent, 0.f, 100.f);
     }
 
+    // -----------------------------------------------------------------
+    // EMPTY GROUPS
+    // -----------------------------------------------------------------
+
+    void addUsedGroup(
+        int groupID,
+        std::unordered_set<int>& usedGroups
+    ) {
+        if (groupID > 0)
+            usedGroups.insert(groupID);
+    }
+
+    bool isTriggerObject(GameObject* object) {
+        if (!object)
+            return false;
+
+        return object->isBasicTrigger() ||
+               object->isSpawnableTrigger();
+    }
+
+    void collectUsedGroups(
+        const std::vector<ObjectInfo>& objects,
+        std::unordered_set<int>& usedGroups
+    ) {
+        for (const auto& info : objects) {
+            GameObject* object = info.object;
+
+            if (!object || !isTriggerObject(object))
+                continue;
+
+            // These triggers are not using their group target.
+            if (
+                info.objectID == 3661 &&
+                info.retargetUsesControlID
+            ) {
+                continue;
+            }
+
+            // Pulse targeting a channel does not use a group ID.
+            if (
+                info.objectID == 1006 &&
+                !info.pulseTargetsGroup
+            ) {
+                continue;
+            }
+
+            // Edit Area triggers using EID do not use Target Group.
+            if (isEditAreaTrigger(info.objectID) && info.useEID)
+                continue;
+
+            // The ordinary Target Group property.
+            addUsedGroup(info.targetGroup, usedGroups);
+
+            // Secondary group references.
+            //
+            // This deliberately checks the secondary group for every
+            // trigger object, not just the triggers supported by the
+            // finder buttons. A false positive leaves an unused group
+            // behind, which is safer than deleting a group in use.
+            bool secondaryIsRelevant =
+                info.objectID == 1347 || // Follow
+                info.objectID == 3608 || // Spawn Particle
+                info.objectID == 3609 || // Instant Collision
+                info.objectID == 3661;   // Re-Target AdvFollow
+
+            if (secondaryIsRelevant) {
+                if (
+                    info.objectID != 3661 ||
+                    !info.retargetUsesSpecialFollow
+                ) {
+                    addUsedGroup(
+                        info.secondaryGroup,
+                        usedGroups
+                    );
+                }
+            }
+
+            // Spawn remap entries can reference groups independently
+            // of the normal Target Group field.
+            if (info.objectID == 1268) {
+                auto spawnTrigger =
+                    static_cast<SpawnTriggerGameObject*>(object);
+
+                for (const auto& remap : spawnTrigger->m_remapObjects) {
+                    addUsedGroup(
+                        remap.m_groupID,
+                        usedGroups
+                    );
+
+                    addUsedGroup(
+                        remap.m_chance,
+                        usedGroups
+                    );
+                }
+            }
+        }
+    }
+
+    void removeUnusedGroups(LevelEditorLayer* editor) {
+        if (!editor || !editor->m_editorUI || !editor->m_objects) {
+            log::warn("Empty Groups: editor is not ready.");
+            return;
+        }
+
+        std::vector<ObjectInfo> objects;
+        std::unordered_set<int> usedGroups;
+        std::unordered_set<int> existingGroups;
+
+        // First pass: collect all objects and their group memberships.
+        for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
+            if (!object)
+                continue;
+
+            ObjectInfo info;
+            info.object = object;
+
+            auto saveString = object->getSaveString(editor);
+            auto properties = parseObjectProperties(saveString);
+
+            info.objectID = getIntProperty(properties, 1);
+            info.targetGroup = getIntProperty(properties, 51);
+            info.secondaryGroup = getIntProperty(properties, 71);
+            info.pulseTargetsGroup = getIntProperty(properties, 52) == 1;
+            info.useEID =
+                getIntProperty(properties, USE_EID_PROPERTY) != 0;
+
+            info.retargetUsesSpecialFollow =
+                getIntProperty(properties, RETARGET_P1_PROPERTY) != 0 ||
+                getIntProperty(properties, RETARGET_P2_PROPERTY) != 0 ||
+                getIntProperty(properties, RETARGET_C_PROPERTY) != 0;
+
+            info.retargetUsesControlID =
+                getIntProperty(
+                    properties,
+                    RETARGET_CONTROL_ID_PROPERTY
+                ) != 0;
+
+            info.groups = getGroupIDs(properties);
+
+            for (int groupID : info.groups)
+                existingGroups.insert(groupID);
+
+            objects.push_back(std::move(info));
+        }
+
+        // Second pass: determine which groups are referenced by triggers.
+        collectUsedGroups(objects, usedGroups);
+
+        CCArray* selection = CCArray::create();
+
+        int checkedObjects = 0;
+        int changedObjects = 0;
+        int removedGroups = 0;
+
+        // Third pass: remove memberships whose group is never targeted.
+        for (const auto& info : objects) {
+            if (!info.object || info.groups.empty())
+                continue;
+
+            std::vector<int> groupsToRemove;
+
+            for (int groupID : info.groups) {
+                if (usedGroups.find(groupID) == usedGroups.end()) {
+                    groupsToRemove.push_back(groupID);
+                }
+            }
+
+            if (groupsToRemove.empty())
+                continue;
+
+            checkedObjects++;
+
+            for (int groupID : groupsToRemove) {
+                info.object->removeFromGroup(groupID);
+                removedGroups++;
+            }
+
+            selection->addObject(info.object);
+            changedObjects++;
+        }
+
+        if (changedObjects > 0) {
+            editor->m_editorUI->deselectAll();
+            editor->m_editorUI->selectObjects(selection, true);
+
+            editor->m_editorUI->updateButtons();
+            editor->m_editorUI->updateSpecialUIElements();
+        }
+
+        int unusedGroupCount = 0;
+
+        for (int groupID : existingGroups) {
+            if (usedGroups.find(groupID) == usedGroups.end())
+                unusedGroupCount++;
+        }
+
+        log::info(
+            "Empty Groups: found {} group IDs, {} unused group IDs, "
+            "removed {} memberships from {} objects. "
+            "{} group IDs are referenced by triggers.",
+            existingGroups.size(),
+            unusedGroupCount,
+            removedGroups,
+            changedObjects,
+            usedGroups.size()
+        );
+    }
+
+    // -----------------------------------------------------------------
+    // EXISTING TRIGGER FINDER
+    // -----------------------------------------------------------------
+
     void runScan(LevelEditorLayer* editor, ScanMode mode) {
         if (!editor || !editor->m_editorUI || !editor->m_objects) {
             log::warn("Trigger Finder: editor is not ready.");
@@ -386,7 +592,6 @@ namespace {
             info.useEID =
                 getIntProperty(properties, USE_EID_PROPERTY) != 0;
 
-            // Re-Target Advanced Follow special options.
             info.retargetUsesSpecialFollow =
                 getIntProperty(properties, RETARGET_P1_PROPERTY) != 0 ||
                 getIntProperty(properties, RETARGET_P2_PROPERTY) != 0 ||
@@ -440,7 +645,6 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Spawn triggers with remap entries are not scanned themselves.
             if (info.objectID == 1268) {
                 auto spawnTrigger =
                     static_cast<SpawnTriggerGameObject*>(info.object);
@@ -451,14 +655,11 @@ namespace {
                 }
             }
 
-            // Completely ignore Edit Area triggers using EID.
             if (isEditAreaTrigger(info.objectID) && info.useEID) {
                 skippedEIDTriggers++;
                 continue;
             }
 
-            // Completely ignore Re-Target Advanced Follow when
-            // Target ControlID is enabled.
             if (
                 info.objectID == 3661 &&
                 info.retargetUsesControlID
@@ -467,23 +668,14 @@ namespace {
                 continue;
             }
 
-            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
             checkedTriggers++;
 
-            // Already-HD triggers are not useful HD results.
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
-            // Determine which IDs are relevant for remapping checks.
-            //
-            // Follow / Spawn Particle / Instant Collision:
-            // both IDs are relevant.
-            //
-            // Re-Target Advanced Follow:
-            // if P1/P2/C is active, only Target GID is relevant.
             bool usesTwoGroups =
                 info.objectID == 1347 ||
                 info.objectID == 3608 ||
@@ -522,8 +714,6 @@ namespace {
             }
             else if (info.objectID == 3661) {
                 if (info.retargetUsesSpecialFollow) {
-                    // P1/P2/C supplies the Follow target.
-                    // Only Target GID is relevant.
                     matches = groupMatches(
                         info.targetGroup,
                         mode,
@@ -532,8 +722,6 @@ namespace {
                     );
                 }
                 else {
-                    // No special Follow target selected.
-                    // Either Target GID or Follow GID can qualify.
                     matches =
                         groupMatches(
                             info.targetGroup,
@@ -621,6 +809,10 @@ namespace {
         );
     }
 
+    // -----------------------------------------------------------------
+    // SET STARTPOS
+    // -----------------------------------------------------------------
+
     void setStartPositions(LevelEditorLayer* editor) {
         if (!editor || !editor->m_editorUI || !editor->m_objects ||
             !editor->m_level || !editor->m_levelSettings) {
@@ -630,7 +822,6 @@ namespace {
 
         bool isPlatformer = editor->m_levelSettings->m_platformerMode;
 
-        // Gather all Start Positions and calculate their percentages first.
         std::vector<std::pair<StartPosObject*, float>> startPositions;
 
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
@@ -666,19 +857,16 @@ namespace {
             auto settings = startPos->m_startSettings;
             bool wasChanged = false;
 
-            // Enable Inactive.
             if (!settings->m_disableStartPos) {
                 settings->m_disableStartPos = true;
                 wasChanged = true;
             }
 
-            // Enable Online.
             if (!settings->m_online) {
                 settings->m_online = true;
                 wasChanged = true;
             }
 
-            // Do not assign percentage names in Platformer levels.
             if (!isPlatformer && !hasStartPosName(startPos)) {
                 if (!std::isfinite(percentValue)) {
                     skippedNames++;
@@ -722,6 +910,10 @@ namespace {
     }
 }
 
+// ---------------------------------------------------------------------
+// LEVEL EDITOR HOOKS
+// ---------------------------------------------------------------------
+
 class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
     bool init(GJGameLevel* level, bool noUI) {
         if (!LevelEditorLayer::init(level, noUI))
@@ -736,6 +928,10 @@ class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
         enableUnlimitedObjectLimit(this);
     }
 };
+
+// ---------------------------------------------------------------------
+// PAUSE MENU
+// ---------------------------------------------------------------------
 
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
@@ -776,17 +972,24 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
             menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
         );
 
+        auto emptyGroupsButton = makeButton(
+            "Empty Groups",
+            menu_selector(TriggerFinderPauseLayer::onRemoveEmptyGroups)
+        );
+
         auto startPosButton = makeButton(
             "Set Startpos",
             menu_selector(TriggerFinderPauseLayer::onSetStartpos)
         );
 
-        hdButton->setPosition({0.f, 19.f});
-        emptyButton->setPosition({0.f, -19.f});
+        hdButton->setPosition({0.f, 57.f});
+        emptyButton->setPosition({0.f, 19.f});
+        emptyGroupsButton->setPosition({0.f, -19.f});
         startPosButton->setPosition({0.f, -57.f});
 
         menu->addChild(hdButton);
         menu->addChild(emptyButton);
+        menu->addChild(emptyGroupsButton);
         menu->addChild(startPosButton);
 
         this->addChild(menu, 100);
@@ -800,6 +1003,10 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
 
     void onFindEmptyGroups(CCObject*) {
         runScan(m_editorLayer, ScanMode::EmptyGroups);
+    }
+
+    void onRemoveEmptyGroups(CCObject*) {
+        removeUnusedGroups(m_editorLayer);
     }
 
     void onSetStartpos(CCObject*) {
