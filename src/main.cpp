@@ -79,16 +79,13 @@ namespace {
     };
 
     constexpr int USE_EID_PROPERTY = 255;
-
     constexpr int STOP_USE_CONTROL_ID_PROPERTY = 535;
 
-    // Re-Target Advanced Follow properties.
     constexpr int RETARGET_P1_PROPERTY = 138;
     constexpr int RETARGET_P2_PROPERTY = 200;
     constexpr int RETARGET_C_PROPERTY = 201;
     constexpr int RETARGET_CONTROL_ID_PROPERTY = 535;
 
-    // Advanced Random group/chance list.
     constexpr int ADV_RANDOM_LIST_PROPERTY = 152;
 
     bool isEditAreaTrigger(int id) {
@@ -189,17 +186,12 @@ namespace {
         return parseGroupIDs(it->second);
     }
 
-    // Advanced Random stores pairs of:
-    // Group ID.Chance.Group ID.Chance...
-    //
-    // Only the group IDs are relevant to the finder.
     std::vector<int> parseAdvancedRandomGroupIDs(
         const std::string& value
     ) {
         std::vector<int> result;
         std::stringstream stream(value);
         std::string part;
-
         std::vector<int> values;
 
         while (std::getline(stream, part, '.')) {
@@ -211,12 +203,10 @@ namespace {
             values.push_back(parsed);
         }
 
-        // Each entry consists of a group ID and its chance.
+        // Entries are Group ID, Chance, Group ID, Chance...
         for (size_t i = 0; i + 1 < values.size(); i += 2) {
-            int groupID = values[i];
-
-            if (groupID > 0)
-                result.push_back(groupID);
+            if (values[i] > 0)
+                result.push_back(values[i]);
         }
 
         return result;
@@ -281,42 +271,49 @@ namespace {
         return groupIsEmpty(groupID, groups, remappedGroups);
     }
 
-    // Checks whether ANY group in a list qualifies.
-    bool anyGroupMatches(
+    // Every configured group must be either HD or empty.
+    // At least one group must match the requested scan mode.
+    //
+    // A normal used group invalidates the entire trigger.
+    bool randomGroupsMatch(
         const std::vector<int>& groupIDs,
         ScanMode mode,
         const std::unordered_map<int, GroupInfo>& groups,
         const std::unordered_set<int>& remappedGroups
     ) {
+        if (groupIDs.empty())
+            return false;
+
+        bool anyHD = false;
+        bool anyEmpty = false;
+
         for (int groupID : groupIDs) {
-            if (groupMatches(
-                groupID,
-                mode,
-                groups,
-                remappedGroups
-            )) {
-                return true;
-            }
+            bool isHD =
+                groupID > 0 &&
+                groupIsHighDetail(groupID, groups, remappedGroups);
+
+            bool isEmpty =
+                groupIsEmpty(groupID, groups, remappedGroups);
+
+            // Normal group, or remapped group:
+            // invalidate the entire Random trigger.
+            if (!isHD && !isEmpty)
+                return false;
+
+            if (isHD)
+                anyHD = true;
+
+            if (isEmpty)
+                anyEmpty = true;
         }
 
-        return false;
-    }
+        if (mode == ScanMode::HighDetail)
+            return anyHD;
 
-    bool anyGroupIsRemapped(
-        const std::vector<int>& groupIDs,
-        const std::unordered_set<int>& remappedGroups
-    ) {
-        for (int groupID : groupIDs) {
-            if (isRemappedGroup(groupID, remappedGroups))
-                return true;
-        }
-
-        return false;
+        return anyEmpty;
     }
 
     // Instant Collision evaluates both outcomes together.
-    // Both IDs must be either HD or empty.
-    // If either ID targets a normal group, ignore the trigger.
     bool instantCollisionMatches(
         int trueID,
         int falseID,
@@ -365,8 +362,6 @@ namespace {
         return !name.empty();
     }
 
-    // Calculate the time-based percentage using the same timeline
-    // and endpoint calculation used by Geometry Dash itself.
     float getTimeBasedStartPosPercent(
         LevelEditorLayer* editor,
         StartPosObject* startPos
@@ -473,14 +468,12 @@ namespace {
             info.useEID =
                 getIntProperty(properties, USE_EID_PROPERTY) != 0;
 
-            // Stop trigger: Use ControlID.
             info.useControlID =
                 getIntProperty(
                     properties,
                     STOP_USE_CONTROL_ID_PROPERTY
                 ) != 0;
 
-            // Re-Target Advanced Follow special options.
             info.retargetUsesSpecialFollow =
                 getIntProperty(properties, RETARGET_P1_PROPERTY) != 0 ||
                 getIntProperty(properties, RETARGET_P2_PROPERTY) != 0 ||
@@ -494,7 +487,6 @@ namespace {
 
             info.groups = getGroupIDs(properties);
 
-            // Advanced Random's list of group IDs and chances.
             if (info.objectID == 2068) {
                 info.randomGroups =
                     getAdvancedRandomGroupIDs(properties);
@@ -541,7 +533,6 @@ namespace {
             if (!isSupportedTrigger(info.objectID))
                 continue;
 
-            // Spawn triggers with remap entries are not scanned themselves.
             if (info.objectID == 1268) {
                 auto spawnTrigger =
                     static_cast<SpawnTriggerGameObject*>(info.object);
@@ -552,20 +543,16 @@ namespace {
                 }
             }
 
-            // Completely ignore Edit Area triggers using EID.
             if (isEditAreaTrigger(info.objectID) && info.useEID) {
                 skippedEIDTriggers++;
                 continue;
             }
 
-            // Completely ignore Stop triggers using ControlID.
             if (info.objectID == 1616 && info.useControlID) {
                 skippedStopControlID++;
                 continue;
             }
 
-            // Completely ignore Re-Target Advanced Follow when
-            // Target ControlID is enabled.
             if (
                 info.objectID == 3661 &&
                 info.retargetUsesControlID
@@ -574,26 +561,14 @@ namespace {
                 continue;
             }
 
-            // Pulse triggers targeting channels are excluded.
             if (info.objectID == 1006 && !info.pulseTargetsGroup)
                 continue;
 
             checkedTriggers++;
 
-            // Already-HD triggers are not useful HD results.
             if (mode == ScanMode::HighDetail && info.highDetail)
                 continue;
 
-            // Determine which IDs are relevant for remapping checks.
-            //
-            // Follow / Spawn Particle / Instant Collision / Random:
-            // both IDs are relevant.
-            //
-            // Re-Target Advanced Follow:
-            // if P1/P2/C is active, only Target GID is relevant.
-            //
-            // Advanced Random:
-            // every group in its list is relevant.
             bool usesTwoGroups =
                 info.objectID == 1347 ||
                 info.objectID == 3608 ||
@@ -605,9 +580,12 @@ namespace {
                 );
 
             if (info.objectID == 2068) {
-                if (anyGroupIsRemapped(
-                    info.randomGroups,
-                    remappedGroups
+                if (std::any_of(
+                    info.randomGroups.begin(),
+                    info.randomGroups.end(),
+                    [&](int groupID) {
+                        return isRemappedGroup(groupID, remappedGroups);
+                    }
                 )) {
                     skippedAffectedTriggers++;
                     continue;
@@ -632,8 +610,6 @@ namespace {
             bool matches = false;
 
             if (info.objectID == 3609) {
-                // Instant Collision:
-                // both outcomes must be either HD or empty.
                 matches = instantCollisionMatches(
                     info.targetGroup,
                     info.secondaryGroup,
@@ -643,26 +619,19 @@ namespace {
                 );
             }
             else if (info.objectID == 1912) {
-                // Random:
-                // either Group ID 1 or Group ID 2 can qualify.
-                matches =
-                    groupMatches(
-                        info.targetGroup,
-                        mode,
-                        groups,
-                        remappedGroups
-                    ) ||
-                    groupMatches(
-                        info.secondaryGroup,
-                        mode,
-                        groups,
-                        remappedGroups
-                    );
+                // Random uses the same validation as Instant Collision:
+                // one normal used group invalidates the whole trigger.
+                matches = randomGroupsMatch(
+                    {info.targetGroup, info.secondaryGroup},
+                    mode,
+                    groups,
+                    remappedGroups
+                );
             }
             else if (info.objectID == 2068) {
-                // Advanced Random:
-                // any one of its listed groups can qualify.
-                matches = anyGroupMatches(
+                // Advanced Random: all listed groups must be HD or empty.
+                // At least one must match the requested scan.
+                matches = randomGroupsMatch(
                     info.randomGroups,
                     mode,
                     groups,
@@ -671,8 +640,6 @@ namespace {
             }
             else if (info.objectID == 3661) {
                 if (info.retargetUsesSpecialFollow) {
-                    // P1/P2/C supplies the Follow target.
-                    // Only Target GID is relevant.
                     matches = groupMatches(
                         info.targetGroup,
                         mode,
@@ -681,8 +648,6 @@ namespace {
                     );
                 }
                 else {
-                    // No special Follow target selected.
-                    // Either Target GID or Follow GID can qualify.
                     matches =
                         groupMatches(
                             info.targetGroup,
@@ -781,7 +746,6 @@ namespace {
 
         bool isPlatformer = editor->m_levelSettings->m_platformerMode;
 
-        // Gather all Start Positions and calculate their percentages first.
         std::vector<std::pair<StartPosObject*, float>> startPositions;
 
         for (auto* object : CCArrayExt<GameObject*>(editor->m_objects)) {
@@ -817,19 +781,16 @@ namespace {
             auto settings = startPos->m_startSettings;
             bool wasChanged = false;
 
-            // Enable Inactive.
             if (!settings->m_disableStartPos) {
                 settings->m_disableStartPos = true;
                 wasChanged = true;
             }
 
-            // Enable Online.
             if (!settings->m_online) {
                 settings->m_online = true;
                 wasChanged = true;
             }
 
-            // Do not assign percentage names in Platformer levels.
             if (!isPlatformer && !hasStartPosName(startPos)) {
                 if (!std::isfinite(percentValue)) {
                     skippedNames++;
