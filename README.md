@@ -25,12 +25,14 @@ The mod also enables the unlimited object limit for every editor level regardles
 | Animate | 1585 | Target Group ID |
 | Touch | 1595 | Target Group ID |
 | Count | 1611 | Target ID |
-| Stop | 1616 | Target Group ID |
+| Stop | 1616 | Target Group ID; skipped when Use ControlID is enabled |
 | Instant Count | 1811 | Target ID |
 | On Death | 1812 | Target Group ID |
 | Follow Player Y | 1814 | Target Group ID |
 | Collision | 1815 | Target Group ID |
+| Random | 1912 | Both Group IDs are evaluated together; any normal-group outcomes cause the trigger to be ignored |
 | Scale | 2067 | Target Group ID |
+| Advanced Random | 2068 | All Group IDs are evaluated together; any normal-group outcomes cause the trigger to be ignored |
 | Edit Area Move | 3011 | Target Group ID; skipped when Use EID is enabled |
 | Edit Area Fade | 3012 | Target Group ID; skipped when Use EID is enabled |
 | Edit Area Rotate | 3013 | Target Group ID; skipped when Use EID is enabled |
@@ -38,7 +40,7 @@ The mod also enables the unlimited object limit for every editor level regardles
 | Edit Area Scale | 3015 | Target Group ID; skipped when Use EID is enabled |
 | Event | 3604 | Target Group ID |
 | Spawn Particle | 3608 | Particle Group or Position Group |
-| Instant Collision | 3609 | True ID and False ID are evaluated together; normal-group outcomes cause the trigger to be ignored |
+| Instant Collision | 3609 | True ID and False ID are evaluated together; any normal-group outcomes cause the trigger to be ignored |
 | UI | 3613 | Target Group ID |
 | Time Event | 3615 | Target Group ID |
 | Reset | 3618 | Target Group ID |
