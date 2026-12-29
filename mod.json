@@ -39,7 +39,7 @@
         "name": "Unlimited Object Limit",
         "description": "Forces the object limit to always be unlimited for every editor level.",
         "default": true
-    }
+    },
    "robot-spider-animation-fix": {
         "type": "bool",
         "name": "Robot/Spider Animation Fix",
