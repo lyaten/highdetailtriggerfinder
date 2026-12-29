@@ -2,9 +2,7 @@
 #include <Geode/binding/SpawnTriggerGameObject.hpp>
 #include <Geode/binding/ChanceObject.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
-#include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/utils/base64.hpp>
-
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -90,14 +88,6 @@ namespace {
 
     bool isEditAreaTrigger(int id) {
         return id >= 3011 && id <= 3015;
-    }
-
-    void enableUnlimitedObjectLimit(LevelEditorLayer* editor) {
-        if (!editor || !editor->m_level)
-            return;
-
-        editor->m_level->m_highObjectsEnabled = true;
-        editor->m_level->m_unlimitedObjectsEnabled = true;
     }
 
     bool isSupportedTrigger(int id) {
@@ -273,7 +263,6 @@ namespace {
 
     // Every configured group must be either HD or empty.
     // At least one group must match the requested scan mode.
-    //
     // A normal used group invalidates the entire trigger.
     bool randomGroupsMatch(
         const std::vector<int>& groupIDs,
@@ -295,8 +284,6 @@ namespace {
             bool isEmpty =
                 groupIsEmpty(groupID, groups, remappedGroups);
 
-            // Normal group, or remapped group:
-            // invalidate the entire Random trigger.
             if (!isHD && !isEmpty)
                 return false;
 
@@ -619,8 +606,6 @@ namespace {
                 );
             }
             else if (info.objectID == 1912) {
-                // Random uses the same validation as Instant Collision:
-                // one normal used group invalidates the whole trigger.
                 matches = randomGroupsMatch(
                     {info.targetGroup, info.secondaryGroup},
                     mode,
@@ -629,8 +614,6 @@ namespace {
                 );
             }
             else if (info.objectID == 2068) {
-                // Advanced Random: all listed groups must be HD or empty.
-                // At least one must match the requested scan.
                 matches = randomGroupsMatch(
                     info.randomGroups,
                     mode,
@@ -834,25 +817,23 @@ namespace {
     }
 }
 
-class $modify(TriggerFinderLevelEditorLayer, LevelEditorLayer) {
-    bool init(GJGameLevel* level, bool noUI) {
-        if (!LevelEditorLayer::init(level, noUI))
-            return false;
-
-        enableUnlimitedObjectLimit(this);
-        return true;
-    }
-
-    void updateLevelSaveInfo() {
-        LevelEditorLayer::updateLevelSaveInfo();
-        enableUnlimitedObjectLimit(this);
-    }
-};
-
 class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor))
             return false;
+
+        bool enableHD =
+            Mod::get()->getSettingValue<bool>("hd-trigger-finder");
+
+        bool enableEmpty =
+            Mod::get()->getSettingValue<bool>("empty-trigger-finder");
+
+        bool enableStartpos =
+            Mod::get()->getSettingValue<bool>("set-startpos");
+
+        // No menu is needed if all three features are disabled.
+        if (!enableHD && !enableEmpty && !enableStartpos)
+            return true;
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
 
@@ -878,28 +859,35 @@ class $modify(TriggerFinderPauseLayer, EditorPauseLayer) {
             );
         };
 
-        auto hdButton = makeButton(
-            "HD Triggers",
-            menu_selector(TriggerFinderPauseLayer::onFindHD)
-        );
+        if (enableHD) {
+            auto button = makeButton(
+                "HD Triggers",
+                menu_selector(TriggerFinderPauseLayer::onFindHD)
+            );
 
-        auto emptyButton = makeButton(
-            "Empty Triggers",
-            menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
-        );
+            button->setPosition({0.f, 19.f});
+            menu->addChild(button);
+        }
 
-        auto startPosButton = makeButton(
-            "Set Startpos",
-            menu_selector(TriggerFinderPauseLayer::onSetStartpos)
-        );
+        if (enableEmpty) {
+            auto button = makeButton(
+                "Empty Triggers",
+                menu_selector(TriggerFinderPauseLayer::onFindEmptyGroups)
+            );
 
-        hdButton->setPosition({0.f, 19.f});
-        emptyButton->setPosition({0.f, -19.f});
-        startPosButton->setPosition({0.f, -57.f});
+            button->setPosition({0.f, -19.f});
+            menu->addChild(button);
+        }
 
-        menu->addChild(hdButton);
-        menu->addChild(emptyButton);
-        menu->addChild(startPosButton);
+        if (enableStartpos) {
+            auto button = makeButton(
+                "Set Startpos",
+                menu_selector(TriggerFinderPauseLayer::onSetStartpos)
+            );
+
+            button->setPosition({0.f, -57.f});
+            menu->addChild(button);
+        }
 
         this->addChild(menu, 100);
 
