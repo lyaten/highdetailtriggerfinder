@@ -5,7 +5,7 @@ This mod adds three options to the editor pause menu:
 - **High Detail Triggers** — finds triggers that target groups in which every object is High Detail, so that you can enable High Detail on the triggers too (or if you're making a ULDM copy you delete them entirely)
 - **Empty Triggers** — finds triggers that target nothing or empty groups. They can be safely deleted
 
-**Supported triggers:** Move, Pulse, Alpha, Toggle, Rotate, Follow, Animate, Touch, Count, Stop, Instant Count, On Death, Spawn, Follow Player Y, Collision, Scale, Edit Area Move, Edit Area Fade, Edit Area Rotate, Edit Area Tint, Edit Area Scale, Event, Spawn Particle, Instant Collision, UI, Time Event, Reset, Re-Target AdvFollow, Link Visible
+**Supported triggers:** Move, Pulse, Alpha, Toggle, Rotate, Follow, Animate, Touch, Count, Stop, Instant Count, On Death, Spawn, Follow Player Y, Collision, Random, Scale, AdvRand, Edit Area Move, Edit Area Fade, Edit Area Rotate, Edit Area Tint, Edit Area Scale, Event, Spawn Particle, Instant Collision, UI, Time Event, Reset, Re-Target AdvFollow, Link Visible
 
 If a Spawn trigger has any spawn remaps in it, it gets skipped, and all group IDs written in any spawn trigger remaps don't qualify for the mod's functions.
 
