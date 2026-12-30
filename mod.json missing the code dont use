@@ -46,6 +46,12 @@
             "type": "bool",
             "default": true
         },
+        "fix-wide-slope-snap-rotate": {
+            "name": "Fix Wide Slope Snap Rotate",
+            "description": "Uses the accurate 26.565-degree angle when snapping rotation to wide slopes.",
+            "type": "bool",
+            "default": true
+        },
         "show-editor-button": {
             "name": "Show Editor Button in Retry Menu",
             "description": "Adds an editor button to the retry screen when playing an editor level.",
