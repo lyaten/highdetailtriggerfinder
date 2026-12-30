@@ -63,6 +63,12 @@
             "description": "Fixes Robot walking in midair whenever its speed or size changes, and fixes Robot and Spider modes standing still when using dash orbs while grounded in platformer mode.",
             "type": "bool",
             "default": true
-        }
+        },
+        "fix-practice-shake-animate": {
+            "name": "Practice Mode Shake Trigger Fix",
+            "description": "Preserves active Shake trigger effects after respawning in practice mode. Due to some technical difficulties, the shake trigger duration can end early when respawning multiple times, but it's better than nothing.",
+            "type": "bool",
+            "default": true
+         }
     }
 }
