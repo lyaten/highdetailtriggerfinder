@@ -16,7 +16,6 @@ class $modify(SnapRotateFix, LevelEditorLayer) {
         if (std::abs(std::abs(rotation) - 26.0f) < 0.01f) {
             return std::copysign(26.565f, rotation);
         }
-
         return rotation;
     }
 };
