@@ -17,9 +17,9 @@
     "early-load": false,
     "settings": {
     "hd-trigger-finder": {
-        "type": "bool",
         "name": "High Detail Trigger Finder",
         "description": "Adds a button to the editor pause menu that finds triggers targeting high-detail groups but aren't high-detail themselves.",
+        "type": "bool",
         "default": true
     },
     "empty-trigger-finder": {
@@ -40,17 +40,23 @@
         "description": "Forces the object limit to always be unlimited for every editor level.",
         "default": true
     },
-   "robot-spider-animation-fix": {
+    "fix-multi-custom-delete": {
+        "name": "Multi-Select Custom Delete Fix",
+        "description": "Fixes the Custom Select/Delete filter and Delete All object button not working if two or more of the same object are selected.",
         "type": "bool",
-        "name": "Robot/Spider Animation Fix",
-        "description": "Fixes Robot walking in midair whenever its speed or size changes, and fixes Robot and Spider modes standing still when using dash orbs while grounded in platformer mode.",
         "default": true
-    },
+        },
     "show-editor-button": {
         "name": "Show Editor Button",
         "description": "Adds an editor button to the retry screen when playing an editor level.",
         "type": "bool",
         "default": true
-    }
+        },
+    "robot-spider-animation-fix": {
+        "type": "bool",
+        "name": "Robot/Spider Animation Fix",
+        "description": "Fixes Robot walking in midair whenever its speed or size changes, and fixes Robot and Spider modes standing still when using dash orbs while grounded in platformer mode.",
+        "default": true
+    },
     }
 }
