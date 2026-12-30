@@ -16,47 +16,47 @@
     ],
     "early-load": false,
     "settings": {
-    "hd-trigger-finder": {
-        "name": "High Detail Trigger Finder",
-        "description": "Adds a button to the editor pause menu that finds triggers targeting high-detail groups but aren't high-detail themselves.",
-        "type": "bool",
-        "default": true
-    },
-    "empty-trigger-finder": {
-        "type": "bool",
-        "name": "Empty Trigger Finder",
-        "description": "Adds a button to the editor pause menu that finds triggers targeting empty or unset groups.",
-        "default": true
-    },
-    "set-startpos": {
-        "type": "bool",
-        "name": "Set Startpos",
-        "description": "Adds a button to the editor pause menu that enables Inactive and Online on every Start Position, and sets their names to their %. Names aren't set in platformer nor are they changed if already set.",
-        "default": true
-    },
-    "unlimited-object-limit": {
-        "type": "bool",
-        "name": "Unlimited Object Limit",
-        "description": "Forces the object limit to always be unlimited for every editor level.",
-        "default": true
-    },
-    "fix-multi-custom-delete": {
-        "name": "Multi-Select Custom Delete Fix",
-        "description": "Fixes the Custom Select/Delete filter and Delete All object button not working if two or more of the same object are selected.",
-        "type": "bool",
-        "default": true
-    },
-    "show-editor-button": {
-        "name": "Show Editor Button in Retry Menu",
-        "description": "Adds an editor button to the retry screen when playing an editor level.",
-        "type": "bool",
-        "default": true
-    },
-    "robot-spider-animation-fix": {
-        "type": "bool",
-        "name": "Robot/Spider Animation Fix",
-        "description": "Fixes Robot walking in midair whenever its speed or size changes, and fixes Robot and Spider modes standing still when using dash orbs while grounded in platformer mode.",
-        "default": true
-    }
+        "hd-trigger-finder": {
+            "name": "High Detail Trigger Finder",
+            "description": "Adds a button to the editor pause menu that finds triggers targeting high-detail groups but aren't high-detail themselves.",
+            "type": "bool",
+            "default": true
+        },
+        "empty-trigger-finder": {
+            "name": "Empty Trigger Finder",
+            "description": "Adds a button to the editor pause menu that finds triggers targeting empty or unset groups.",
+            "type": "bool",
+            "default": true
+        },
+        "set-startpos": {
+            "name": "Set Startpos",
+            "description": "Adds a button to the editor pause menu that enables Inactive and Online on every Start Position, and sets their names to their %. Names aren't set in platformer nor are they changed if already set.",
+            "type": "bool",
+            "default": true
+        },
+        "unlimited-object-limit": {
+            "name": "Unlimited Object Limit",
+            "description": "Forces the object limit to always be unlimited for every editor level.",
+            "type": "bool",
+            "default": true
+        },
+        "fix-multi-custom-delete": {
+            "name": "Multi-Select Custom Delete Fix",
+            "description": "Fixes the Custom Select/Delete filter and Delete All object button not working if two or more of the same object are selected.",
+            "type": "bool",
+            "default": true
+        },
+        "show-editor-button": {
+            "name": "Show Editor Button in Retry Menu",
+            "description": "Adds an editor button to the retry screen when playing an editor level.",
+            "type": "bool",
+            "default": true
+        },
+        "robot-spider-animation-fix": {
+            "name": "Robot/Spider Animation Fix",
+            "description": "Fixes Robot walking in midair whenever its speed or size changes, and fixes Robot and Spider modes standing still when using dash orbs while grounded in platformer mode.",
+            "type": "bool",
+            "default": true
+        }
     }
 }
