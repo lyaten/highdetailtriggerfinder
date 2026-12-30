@@ -1,4 +1,3 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayerObject.hpp>
 
@@ -10,12 +9,40 @@ namespace {
             "robot-spider-animation-fix"
         );
     }
+
+    void fixRobotFallingAnimation(PlayerObject* player) {
+        if (!isAnimationFixEnabled())
+            return;
+
+        if (!player->m_isRobot || !player->m_robotSprite)
+            return;
+
+        if (player->m_isDashing)
+            return;
+
+        if (player->m_touchingGround)
+            return;
+
+        // Normal gravity: falling means negative Y velocity.
+        // Upside-down gravity: falling means positive Y velocity.
+        bool isFalling = player->m_isUpsideDown
+            ? player->m_yVelocity > 0.f
+            : player->m_yVelocity < 0.f;
+
+        if (!isFalling)
+            return;
+
+        auto manager = player->m_robotSprite->m_animationManager;
+
+        if (manager && manager->m_currentAnimation != "fall_loop") {
+            player->m_robotSprite->runAnimation("fall_loop");
+        }
+    }
 }
 
-class $modify(DashAnimationFix, PlayerObject) {
+class $modify(RobotFallingPortalFix, PlayerObject) {
 
-    // Prevent native movement logic from replacing fall_loop
-    // with robot/spider walking or standing animations.
+    // Preserve the existing dash animation fix.
     void updateMove(float dt) {
         if (!isAnimationFixEnabled() || !m_isDashing || !m_isPlatformer) {
             PlayerObject::updateMove(dt);
@@ -37,29 +64,47 @@ class $modify(DashAnimationFix, PlayerObject) {
         m_isSpider = wasSpider;
     }
 
-    // Preserve the dash animation after robot speed changes.
+    // Fix the animation after speed portals update robot animation speed.
     void updateRobotAnimationSpeed() {
         PlayerObject::updateRobotAnimationSpeed();
 
-        if (isAnimationFixEnabled() && m_isDashing && m_isRobot) {
+        if (!isAnimationFixEnabled())
+            return;
+
+        if (m_isDashing && m_isRobot) {
             updateDashArt();
+            return;
         }
+
+        fixRobotFallingAnimation(this);
     }
 
-    // Preserve the dash animation after size changes.
+    // Fix the animation after size portals.
     void togglePlayerScale(bool enable, bool noEffects) {
         PlayerObject::togglePlayerScale(enable, noEffects);
 
-        if (isAnimationFixEnabled() && m_isDashing && m_isRobot) {
+        if (!isAnimationFixEnabled())
+            return;
+
+        if (m_isDashing && m_isRobot) {
             updateDashArt();
+            return;
         }
+
+        fixRobotFallingAnimation(this);
     }
 
     void updatePlayerScale() {
         PlayerObject::updatePlayerScale();
 
-        if (isAnimationFixEnabled() && m_isDashing && m_isRobot) {
+        if (!isAnimationFixEnabled())
+            return;
+
+        if (m_isDashing && m_isRobot) {
             updateDashArt();
+            return;
         }
+
+        fixRobotFallingAnimation(this);
     }
 };
