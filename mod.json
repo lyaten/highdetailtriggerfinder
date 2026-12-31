@@ -47,8 +47,8 @@
             "default": true
         },
         "fix-wide-slope-snap-rotate": {
-            "name": "Fix Wide Slope Snap Rotate",
-            "description": "Uses the accurate 26.565-degree angle when snapping rotation to wide slopes.",
+            "name": "Wide Slope Snap Rotate Fix",
+            "description": "Uses 26.565° angle instead of 26° when snapping rotation to wide slopes.",
             "type": "bool",
             "default": true
         },
