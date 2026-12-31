@@ -33,12 +33,10 @@ class $modify(EditorRetryLevelLayer, RetryLevelLayer) {
         float minX = FLT_MAX;
         float maxX = -FLT_MAX;
         float totalY = 0.f;
-
         float targetWidth = 0.f;
         float targetHeight = 0.f;
         int count = 0;
 
-        // Measure the actual displayed dimensions of existing buttons.
         for (unsigned int i = 0; i < children->count(); i++) {
             auto child = static_cast<CCNode*>(children->objectAtIndex(i));
             if (!child)
@@ -66,7 +64,6 @@ class $modify(EditorRetryLevelLayer, RetryLevelLayer) {
         if (count == 0)
             return;
 
-        // Average dimensions of the existing buttons.
         targetWidth /= count;
         targetHeight /= count;
 
@@ -91,11 +88,9 @@ class $modify(EditorRetryLevelLayer, RetryLevelLayer) {
         if (buttonSize.width <= 0.f || buttonSize.height <= 0.f)
             return;
 
-        // Match actual visual width and height.
         button->setScaleX(targetWidth / buttonSize.width);
         button->setScaleY(targetHeight / buttonSize.height);
 
-        // Place between the existing buttons.
         button->setPosition(
             (minX + maxX) / 2.f,
             totalY / count
@@ -115,6 +110,23 @@ class $modify(EditorRetryLevelLayer, RetryLevelLayer) {
         if (level->m_levelType != GJLevelType::Editor)
             return;
 
-        GJGameLoadingLayer::transitionToLoadingLayer(level, true);
+        // Stop gameplay activity before entering the editor.
+        playLayer->stopAllActions();
+        playLayer->unscheduleAllSelectors();
+        playLayer->removeAllObjects();
+
+        // Create the editor scene directly.
+        auto scene = LevelEditorLayer::scene(level, false);
+
+        if (!scene)
+            return;
+
+        // Transition into the editor.
+        auto transition = CCTransitionFade::create(0.4f, scene);
+
+        if (!transition)
+            return;
+
+        CCDirector::sharedDirector()->replaceScene(transition);
     }
 };
