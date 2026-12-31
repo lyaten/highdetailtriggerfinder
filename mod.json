@@ -73,7 +73,14 @@
         "comment-cooldown-ui": {
             "name": "Better Comment Cooldown",
             "description": "Keeps the comment writing menu accessible during the 15-second cooldown. Submit button doesn't work until it finishes.",
-            "type": "bool","default": true
-         }
+            "type": "bool",
+            "default": true
+         },
+        "increase-comment-emote-limit": {
+            "name": "No Text Emoji Limit",
+            "description": "Allows using/showing more than 5 emojis in all supported text fields. Clientside only",
+            "type": "bool",
+            "default": true
+        }
     }
 }
