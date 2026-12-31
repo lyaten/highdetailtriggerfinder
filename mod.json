@@ -69,6 +69,11 @@
             "description": "Preserves active Shake trigger effects after respawning in practice mode. Due to some technical difficulties, the shake trigger duration can end early when respawning multiple times, but it's better than nothing.",
             "type": "bool",
             "default": true
+         },
+        "comment-cooldown-ui": {
+            "name": "Better Comment Cooldown",
+            "description": "Keeps the comment writing menu accessible during the 15-second cooldown. Submit button doesn't work until it finishes.",
+            "type": "bool","default": true
          }
     }
 }
