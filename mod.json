@@ -60,7 +60,7 @@
         },
         "robot-spider-animation-fix": {
             "name": "Robot/Spider Animation Fix",
-            "description": "Fixes Robot and Spider modes standing still when using dash orbs while grounded in platformer mode. Fixes Robot walking in midair whenever its speed or size changes while airborne, but still has some edge cases of not working if the changes happen during ~0 Y velocity.",
+            "description": "Fixes Robot and Spider modes standing still when using dash orbs while grounded in platformer mode. Fixes Robot walking in midair whenever its speed or size changes while airborne, but has some edge cases of not working if the changes happen during ~0 Y velocity.",
             "type": "bool",
             "default": true
         },
