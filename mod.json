@@ -54,7 +54,7 @@
         },
         "fix-multi-custom-delete": {
             "name": "Multi-Select Custom Delete Fix",
-            "description": "Fixes the Custom Select/Delete filter and Delete All object button not working if two or more of the same object are selected.",
+            "description": "Fixes the Custom Select/Delete filter and Delete All Object buttons not working if two or more of the same object are selected.",
             "type": "bool",
             "default": true
         },
