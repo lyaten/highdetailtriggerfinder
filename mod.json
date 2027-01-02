@@ -40,6 +40,12 @@
             "type": "bool",
             "default": true
         },
+        "moreleveloptions": {
+        "name": "More Level Options",
+        "description": "Allows you to spoof custom Request Stars, Original Level ID, Length Type, and 2-Player Mode values in the level upload settings.\n Request Stars: from 1 to 128, otherwise NA\nOriginal Level ID: lets you set the 'Original' button seen on some levels to redirect to whatever level ID you want.\nLength Type: 0 is Tiny, 5 is platformer. With this you can make the server and peoples' clients fully convinced a level is platformer mode up until they play it.\n2-Player Mode: lie to the server about whether the level uses 2-player mode.",
+        "type": "bool",
+        "default": true
+        },
         "unlimited-object-limit": {
             "name": "Unlimited Object Limit",
             "description": "Forces the object limit to always be unlimited for every editor level.",
