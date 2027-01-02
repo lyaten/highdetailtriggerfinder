@@ -36,7 +36,7 @@
         },
         "allow-more-coins": {
             "name": "User Coins Bypass",
-            "description": "Allows you to place more than 3 user coins in levels. The 3 leftmost coins are kept and the rest get removed by the vanilla game upon level load, so the only result is a harmless visually overflowing coin count in the pause menu and endscreen.",
+            "description": "Allows placing more than 3 user coins in levels. The 3 leftmost coins are kept and the rest get removed by the vanilla game upon level load, so the only result is a harmless visually overflowing coin count in the pause menu and endscreen.",
             "type": "bool",
             "default": true
         },
