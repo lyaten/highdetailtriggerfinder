@@ -11,13 +11,15 @@ A vibecoded collection of editor utilities, fixes, and quality-of-life features 
 
 If a Spawn trigger has any spawn remaps in it, it gets skipped, and all group IDs written in any spawn trigger remaps don't qualify for the mod's functions.
 
-## Other features
+## More Level Options
 
-**More Level Options** adds controls for:
+This feature adds controls to the level upload options menu for:
 - **2-Player Mode** — Changes the 2-player flag reported to the server, even if the level doesn't use 2-player mode.
 - **Request Stars** — Sets a requested star value from 1 to 128.
 - **Original Level ID** — Sets the level ID opened by the Original button.
 - **Length Type** — Sets the length type from 0 (Tiny) to 5 (Platformer), without changing the actual gameplay length or mode.
+
+## Other features
 
 - **User Coins Bypass** — Allows placing more than 3 user coins in levels. The 3 leftmost coins are kept and the rest get removed by the vanilla game upon level load, so the only result is a harmless visually overflowing coin count in the pause menu and endscreen.
 - **Unlimited Object Limit** — Forces the object limit to always be unlimited for every editor level.
