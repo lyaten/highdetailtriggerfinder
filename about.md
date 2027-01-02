@@ -20,7 +20,7 @@ If a Spawn trigger has any spawn remaps in it, it gets skipped, and all group ID
 - **Length Type** — Sets the length type from 0 (Tiny) to 5 (Platformer), without changing the actual gameplay length or mode.
 
 - **User Coins Bypass** — Allows placing more than 3 user coins in levels. The 3 leftmost coins are kept and the rest get removed by the vanilla game upon level load, so the only result is a harmless visually overflowing coin count in the pause menu and endscreen.
-- - **Unlimited Object Limit** — Forces the object limit to always be unlimited for every editor level.
+- **Unlimited Object Limit** — Forces the object limit to always be unlimited for every editor level.
 - **Multi-Select Custom Delete Fix** — Fixes the Custom Select/Delete filter and Delete All Object buttons not working if two or more of the same object are selected.
 - **Wide Slope Snap Rotate Fix** — Uses 26.565° instead of 26° when snapping rotation to wide slopes.
 - **Show Editor Button in Retry Menu** — Adds an editor button to the retry screen for editor levels.
