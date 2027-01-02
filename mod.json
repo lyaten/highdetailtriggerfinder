@@ -42,7 +42,7 @@
         },
         "moreleveloptions": {
             "name": "More Level Options",
-            "description": "Allows you to spoof custom 2-Player Mode, Request Stars, Original Level ID, and Length Type values in the level upload settings.  \n**2-Player Mode**: lie to the server about whether the level uses 2-player mode.  \n**Request Stars**: from 1 to 128, otherwise NA.  \n**Original Level ID**: lets you set the 'Original' button seen on some levels to redirect to whatever level ID you want.  \n**Length Type**: 0 is Tiny, 5 is platformer. With this you can make the server and peoples' clients fully convinced a level is platformer mode up until they play it.",
+            "description": "Allows you to spoof custom 2-Player Mode, Request Stars, Original Level ID, and Length Type values in the level upload settings.  \n**2-Player Mode**: lie to the server about whether the level uses 2-player mode.  \n**Request Stars**: from 1 to 128, otherwise NA.  \n**Original Level ID**: lets you set the 'Original' button to redirect to whatever level ID you want.  \n**Length Type**: 0 is Tiny, 5 is platformer. With this you can make the server and peoples' clients fully convinced a level is platformer mode up until they play it.",
             "type": "bool",
             "default": true
         },
